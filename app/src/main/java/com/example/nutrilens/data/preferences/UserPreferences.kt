@@ -20,6 +20,7 @@ class UserPreferences(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
+        val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data
@@ -37,6 +38,9 @@ class UserPreferences(private val context: Context) {
                 .getOrDefault(WeightUnit.KG)
         }
 
+    val customGeminiApiKey: Flow<String> = context.dataStore.data
+        .map { it[Keys.CUSTOM_GEMINI_API_KEY] ?: "" }
+
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
@@ -47,6 +51,10 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setWeightUnit(unit: WeightUnit) {
         context.dataStore.edit { it[Keys.WEIGHT_UNIT] = unit.name }
+    }
+
+    suspend fun setCustomGeminiApiKey(key: String) {
+        context.dataStore.edit { it[Keys.CUSTOM_GEMINI_API_KEY] = key.trim() }
     }
 
     suspend fun clear() {

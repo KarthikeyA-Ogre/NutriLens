@@ -27,8 +27,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -58,18 +61,21 @@ fun ProfileScreen(
     profile: UserProfileEntity,
     themeMode: ThemeMode,
     weightUnit: WeightUnit,
+    customGeminiApiKey: String,
     isTestingGemini: Boolean,
     geminiTestResult: GeminiConnectionTestResult?,
     hazeState: HazeState?,
     onEditProfile: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
+    onSaveCustomApiKey: (String) -> Unit,
     onTestGemini: () -> Unit,
     onExportCsv: () -> Unit,
     onClearAllData: () -> Unit
 ) {
     val colors = LocalNutriColors.current
     var showClearDialog by remember { mutableStateOf(false) }
+    var apiKeyDraft by remember(customGeminiApiKey) { mutableStateOf(customGeminiApiKey) }
 
     LazyColumn(
         modifier = Modifier
@@ -160,15 +166,63 @@ fun ProfileScreen(
             }
         }
 
-        // Gemini Diagnostics Card
+        // Gemini Diagnostics & BYOK API Key Card
         item {
             GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Gemini AI Connection", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                     Text(
-                        "Model: ${Constants.GEMINI_MODEL} (configured via local.properties GEMINI_API_KEY)",
+                        text = if (customGeminiApiKey.isNotBlank()) {
+                            "Active key: Your custom key (stored locally on this device)"
+                        } else {
+                            "Active key: Built-in app key • Paste your own key below to use your own quota."
+                        },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = apiKeyDraft,
+                        onValueChange = { apiKeyDraft = it },
+                        label = { Text("Custom Gemini API Key (optional)") },
+                        placeholder = { Text("Paste key from Google AI Studio") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = colors.textPrimary,
+                            unfocusedTextColor = colors.textPrimary,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = colors.textTertiary.copy(alpha = 0.35f)
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        GlassButton(
+                            onClick = { onSaveCustomApiKey(apiKeyDraft) },
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Save Key", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                        }
+                        GlassButton(
+                            onClick = {
+                                apiKeyDraft = ""
+                                onSaveCustomApiKey("")
+                            },
+                            enabled = customGeminiApiKey.isNotBlank(),
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Clear", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                        }
+                    }
+                    Text(
+                        "Model: ${Constants.GEMINI_MODEL} (with automatic fallbacks)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary
                     )
                     GlassButton(
                         onClick = onTestGemini,

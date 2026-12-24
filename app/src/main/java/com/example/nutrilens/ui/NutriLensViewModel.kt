@@ -60,6 +60,17 @@ class NutriLensViewModel(
     val weightUnit: StateFlow<WeightUnit> = prefs.weightUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeightUnit.KG)
 
+    val customGeminiApiKey: StateFlow<String> = prefs.customGeminiApiKey
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    init {
+        viewModelScope.launch {
+            prefs.customGeminiApiKey.collect { key ->
+                container.geminiApiService.setCustomApiKey(key)
+            }
+        }
+    }
+
     val userProfile: StateFlow<UserProfileEntity> = repo.observeUserProfile()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfileEntity())
         .let { flow ->
@@ -118,6 +129,15 @@ class NutriLensViewModel(
 
     fun setWeightUnit(unit: WeightUnit) {
         viewModelScope.launch { prefs.setWeightUnit(unit) }
+    }
+
+    fun setCustomGeminiApiKey(key: String) {
+        viewModelScope.launch {
+            val cleaned = key.trim()
+            prefs.setCustomGeminiApiKey(cleaned)
+            container.geminiApiService.setCustomApiKey(cleaned)
+            _geminiTestResult.value = null
+        }
     }
 
     fun addWater(amountMl: Int) {

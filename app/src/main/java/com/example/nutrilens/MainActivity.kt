@@ -77,6 +77,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val weightLogs by vm.weightLogs.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val weightUnit by vm.weightUnit.collectAsStateWithLifecycle()
+    val customGeminiApiKey by vm.customGeminiApiKey.collectAsStateWithLifecycle()
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
@@ -168,12 +169,14 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     profile = profile,
                     themeMode = themeMode,
                     weightUnit = weightUnit,
+                    customGeminiApiKey = customGeminiApiKey,
                     isTestingGemini = isTestingGemini,
                     geminiTestResult = geminiTestResult,
                     hazeState = hazeState,
                     onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
                     onThemeChange = vm::setThemeMode,
                     onUnitChange = vm::setWeightUnit,
+                    onSaveCustomApiKey = vm::setCustomGeminiApiKey,
                     onTestGemini = vm::testGeminiConnection,
                     onExportCsv = {
                         val csv = vm.buildDiaryCsv()

@@ -38,8 +38,18 @@ data class GeminiConnectionTestResult(
 
 class GeminiApiService(
     private val client: OkHttpClient,
-    private val apiKey: String = BuildConfig.GEMINI_API_KEY
+    private val fallbackApiKey: String = BuildConfig.GEMINI_API_KEY
 ) {
+    @Volatile
+    private var overrideApiKey: String = ""
+
+    fun setCustomApiKey(key: String) {
+        overrideApiKey = key.trim()
+    }
+
+    private fun resolveApiKey(): String =
+        overrideApiKey.ifBlank { fallbackApiKey }
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -47,7 +57,7 @@ class GeminiApiService(
         jpegBytes: ByteArray,
         extraContext: String = ""
     ): GeminiScanOutcome = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) {
+        if (resolveApiKey().isBlank()) {
             return@withContext GeminiScanOutcome.Failure(ScanError.MissingApiKey)
         }
 
@@ -91,7 +101,7 @@ class GeminiApiService(
     }
 
     suspend fun testConnection(): GeminiConnectionTestResult = withContext(Dispatchers.IO) {
-        if (apiKey.isBlank()) {
+        if (resolveApiKey().isBlank()) {
             return@withContext GeminiConnectionTestResult(
                 success = false,
                 message = ScanError.MissingApiKey.message
@@ -233,7 +243,7 @@ class GeminiApiService(
         bodyJson: String,
         model: String = Constants.GEMINI_MODEL
     ): HttpCallResult {
-        val url = "${Constants.GEMINI_BASE_URL}/$model:generateContent?key=$apiKey"
+        val url = "${Constants.GEMINI_BASE_URL}/$model:generateContent?key=${resolveApiKey()}"
         val request = Request.Builder()
             .url(url)
             .post(bodyJson.toRequestBody(jsonMediaType))

@@ -144,6 +144,47 @@ class NutriLensViewModel(
         viewModelScope.launch { repo.deleteFoodLog(log) }
     }
 
+    fun quickAddCalories(name: String, mealType: MealType, calories: Int, proteinG: Double = 0.0, carbsG: Double = 0.0, fatG: Double = 0.0) {
+        viewModelScope.launch {
+            repo.addFoodLog(
+                FoodLogEntity(
+                    date = _selectedDateIso.value,
+                    mealType = mealType.name,
+                    name = name.trim().ifBlank { "Quick Entry" },
+                    grams = 100.0,
+                    kcalPer100g = calories.coerceAtLeast(0).toDouble(),
+                    proteinPer100g = proteinG.coerceAtLeast(0.0),
+                    carbsPer100g = carbsG.coerceAtLeast(0.0),
+                    fatPer100g = fatG.coerceAtLeast(0.0),
+                    fiberPer100g = 0.0
+                )
+            )
+        }
+    }
+
+    fun copyPreviousDayMeals(onResult: (Int) -> Unit) {
+        val targetDate = _selectedDateIso.value
+        val prevDate = DateUtils.shiftDays(targetDate, -1)
+        viewModelScope.launch {
+            val prevLogs = allFoodLogs.value.filter { it.date == prevDate }
+            if (prevLogs.isNotEmpty()) {
+                val copied = prevLogs.map { it.copy(id = 0, date = targetDate) }
+                repo.addFoodLogs(copied)
+            }
+            onResult(prevLogs.size)
+        }
+    }
+
+    fun buildDiaryCsv(): String {
+        val header = "date,meal_type,name,grams,calories_kcal,protein_g,carbs_g,fat_g,fiber_g"
+        val rows = allFoodLogs.value.map { log ->
+            val t = com.example.nutrilens.domain.NutritionCalculator.forFoodLog(log)
+            val safeName = "\"${log.name.replace("\"", "\"\"")}\""
+            "${log.date},${log.mealType},$safeName,${"%.1f".format(log.grams)},${"%.1f".format(t.calories)},${"%.1f".format(t.proteinG)},${"%.1f".format(t.carbsG)},${"%.1f".format(t.fatG)},${"%.1f".format(t.fiberG)}"
+        }
+        return (listOf(header) + rows).joinToString("\n")
+    }
+
     fun analyzeImageFile(file: File) {
         viewModelScope.launch {
             _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)

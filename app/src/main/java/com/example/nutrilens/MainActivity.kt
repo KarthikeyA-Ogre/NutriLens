@@ -1,6 +1,8 @@
 package com.example.nutrilens
 
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -10,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -78,6 +81,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -124,6 +128,14 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onDeleteFoodLog = vm::deleteFoodLog,
                     onAddWater = vm::addWater,
                     onUndoWater = vm::undoWater,
+                    onQuickAdd = { name, meal, kcal -> vm.quickAddCalories(name, meal, kcal) },
+                    onCopyYesterday = {
+                        vm.copyPreviousDayMeals { count ->
+                            val msg = if (count > 0) "Copied $count item${if (count == 1) "" else "s"} from yesterday"
+                            else "No meals logged yesterday"
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onOpenScan = { navController.navigate(Routes.SCAN) }
                 )
             }
@@ -163,6 +175,15 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onThemeChange = vm::setThemeMode,
                     onUnitChange = vm::setWeightUnit,
                     onTestGemini = vm::testGeminiConnection,
+                    onExportCsv = {
+                        val csv = vm.buildDiaryCsv()
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/csv"
+                            putExtra(Intent.EXTRA_SUBJECT, "NutriLens Food Diary")
+                            putExtra(Intent.EXTRA_TEXT, csv)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Export NutriLens Diary"))
+                    },
                     onClearAllData = {
                         vm.clearAllData {
                             navController.navigate(Routes.ONBOARDING) {

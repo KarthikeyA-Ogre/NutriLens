@@ -22,6 +22,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -64,6 +65,7 @@ fun ProfileScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onTestGemini: () -> Unit,
+    onExportCsv: () -> Unit,
     onClearAllData: () -> Unit
 ) {
     val colors = LocalNutriColors.current
@@ -210,6 +212,18 @@ fun ProfileScreen(
                         }
                     }
                 }
+            }
+        }
+
+        // Export Diary CSV
+        item {
+            GlassButton(
+                onClick = onExportCsv,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.size(8.dp))
+                Text("Export Food Diary (CSV)", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
             }
         }
 

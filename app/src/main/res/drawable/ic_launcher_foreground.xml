@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome NutriLens logo: rounded 4-corner viewfinder with minimalist leaf mark -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Top-left corner bracket -->
+    <path
+        android:pathData="M31,43 L31,35 C31,32.8 32.8,31 35,31 L43,31"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <!-- Top-right corner bracket -->
+    <path
+        android:pathData="M65,31 L73,31 C75.2,31 77,32.8 77,35 L77,43"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <!-- Bottom-left corner bracket -->
+    <path
+        android:pathData="M31,65 L31,73 C31,75.2 32.8,77 35,77 L43,77"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <!-- Bottom-right corner bracket -->
+    <path
+        android:pathData="M65,77 L73,77 C75.2,77 77,75.2 77,73 L77,65"
+        android:strokeColor="#FF111111"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.2" />
+    <!-- Centered minimalist monochrome leaf -->
+    <path
+        android:fillColor="#FF111111"
+        android:pathData="M63,43 C51,43 43,50.5 43,62.5 C43,63.3 43.7,64 44.5,64 C56.5,64 64,56 64,44 C64,43.4 63.6,43 63,43 Z M49.5,58.5 C51.2,54.8 54.6,51.2 58.6,49.4 C58.9,49.3 59.2,49.5 59.1,49.8 C57.3,53.8 53.7,57.2 50,58.9 C49.7,59 49.4,58.8 49.5,58.5 Z" />
+</vector>

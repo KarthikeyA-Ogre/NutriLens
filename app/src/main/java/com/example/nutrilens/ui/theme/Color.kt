@@ -2,43 +2,43 @@ package com.example.nutrilens.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Brand & Accent palette (fresh emerald-mint + warm amber + crisp coral)
-val NutriEmerald = Color(0xFF10B981)
-val NutriEmeraldLight = Color(0xFF34D399)
-val NutriTeal = Color(0xFF06B6D4)
-val NutriAmber = Color(0xFFF59E0B)
-val NutriCoral = Color(0xFFF43F5E)
-val NutriViolet = Color(0xFF8B5CF6)
-val NutriSky = Color(0xFF38BDF8)
+// Monochrome brand & accent tokens (pure black, white, and calibrated grays)
+val NutriEmerald = Color(0xFF18181B)       // Primary monochrome ink (deep obsidian)
+val NutriEmeraldLight = Color(0xFFF4F4F5)  // Primary monochrome highlight (crisp off-white)
+val NutriTeal = Color(0xFF71717A)          // Secondary neutral gray
+val NutriAmber = Color(0xFFA1A1AA)         // Mid-light gray
+val NutriCoral = Color(0xFF52525B)         // Charcoal alert/danger gray
+val NutriViolet = Color(0xFF3F3F46)        // Deep neutral blob tone
+val NutriSky = Color(0xFFD4D4D8)           // Soft light gray
 
-// Macro semantic colors
-val ProteinColor = Color(0xFF38BDF8)   // Crisp Sky Blue
-val CarbsColor = Color(0xFFF59E0B)     // Warm Amber
-val FatColor = Color(0xFFF43F5E)       // Soft Coral
-val FiberColor = Color(0xFF10B981)     // Emerald
-val WaterColor = Color(0xFF06B6D4)     // Cyan
+// Macro semantic shades (distinct luminance steps in monochrome)
+val ProteinColor = Color(0xFFF4F4F5)       // Crisp white/silver
+val CarbsColor = Color(0xFFA1A1AA)         // Neutral mid gray
+val FatColor = Color(0xFF71717A)           // Deep gray
+val FiberColor = Color(0xFFD4D4D8)         // Light silver
+val WaterColor = Color(0xFFE4E4E7)         // Clean alabaster
 
 // Dark Theme Surfaces
-val DarkBgBase = Color(0xFF090D16)
-val DarkSurface = Color(0xFF111827)
-val DarkTextPrimary = Color(0xFFF8FAFC)
-val DarkTextSecondary = Color(0xFFCBD5E1)
-val DarkTextTertiary = Color(0xFF94A3B8)
+val DarkBgBase = Color(0xFF000000)
+val DarkSurface = Color(0xFF111113)
+val DarkTextPrimary = Color(0xFFFFFFFF)
+val DarkTextSecondary = Color(0xFFD4D4D8)
+val DarkTextTertiary = Color(0xFF8E8E93)
 
 // Light Theme Surfaces
-val LightBgBase = Color(0xFFF1F5F9)
+val LightBgBase = Color(0xFFF4F4F5)
 val LightSurface = Color(0xFFFFFFFF)
-val LightTextPrimary = Color(0xFF0F172A)
-val LightTextSecondary = Color(0xFF334155)
-val LightTextTertiary = Color(0xFF64748B)
+val LightTextPrimary = Color(0xFF09090B)
+val LightTextSecondary = Color(0xFF3F3F46)
+val LightTextTertiary = Color(0xFF71717A)
 
-// Glass Tokens
-val DarkGlassFill = Color(0x26FFFFFF)       // ~15% white
-val DarkGlassFallback = Color(0xCC1E293B)   // Semi-opaque fallback for API < 31
+// Glass Tokens (monochrome frosted glass)
+val DarkGlassFill = Color(0x21FFFFFF)       // ~13% white
+val DarkGlassFallback = Color(0xCC18181B)
 val DarkGlassBorderTop = Color(0x66FFFFFF)
 val DarkGlassBorderBottom = Color(0x14FFFFFF)
 
-val LightGlassFill = Color(0x7AFFFFFF)      // Crisp frosted light glass
-val LightGlassFallback = Color(0xE6F8FAFC)
-val LightGlassBorderTop = Color(0xE6FFFFFF)
-val LightGlassBorderBottom = Color(0x330F172A)
+val LightGlassFill = Color(0x88FFFFFF)
+val LightGlassFallback = Color(0xE6FFFFFF)
+val LightGlassBorderTop = Color(0xFFFFFFFF)
+val LightGlassBorderBottom = Color(0x2E09090B)

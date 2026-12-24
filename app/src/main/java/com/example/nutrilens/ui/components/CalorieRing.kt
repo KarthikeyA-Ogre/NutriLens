@@ -25,9 +25,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.nutrilens.ui.theme.LocalNutriColors
-import com.example.nutrilens.ui.theme.NutriCoral
-import com.example.nutrilens.ui.theme.NutriEmeraldLight
-import com.example.nutrilens.ui.theme.NutriTeal
 
 @Composable
 fun CalorieRing(
@@ -57,11 +54,13 @@ fun CalorieRing(
         label = "ring_remaining"
     )
 
-    val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
-    val arcColors = if (isOver) {
-        listOf(NutriCoral, Color(0xFFFB7185))
+    val trackColor = if (colors.isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.10f)
+    val arcColors = if (colors.isDark) {
+        if (isOver) listOf(Color(0xFFA1A1AA), Color(0xFF52525B))
+        else listOf(Color(0xFFFFFFFF), Color(0xFFA1A1AA))
     } else {
-        listOf(NutriEmeraldLight, NutriTeal)
+        if (isOver) listOf(Color(0xFF52525B), Color(0xFF71717A))
+        else listOf(Color(0xFF09090B), Color(0xFF52525B))
     }
 
     Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
@@ -100,7 +99,7 @@ fun CalorieRing(
             Text(
                 text = if (isOver) "OVER BY" else "REMAINING",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (isOver) NutriCoral else colors.textSecondary,
+                color = if (isOver) colors.textPrimary else colors.textSecondary,
                 fontWeight = FontWeight.SemiBold
             )
             Text(

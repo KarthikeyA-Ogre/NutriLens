@@ -45,42 +45,42 @@ val LocalNutriColors = staticCompositionLocalOf {
         textSecondary = DarkTextSecondary,
         textTertiary = DarkTextTertiary,
         bgBase = DarkBgBase,
-        blob1 = NutriEmerald.copy(alpha = 0.35f),
-        blob2 = NutriTeal.copy(alpha = 0.28f),
-        blob3 = NutriViolet.copy(alpha = 0.25f)
+        blob1 = Color(0xFFFFFFFF).copy(alpha = 0.16f),
+        blob2 = Color(0xFF71717A).copy(alpha = 0.24f),
+        blob3 = Color(0xFF27272A).copy(alpha = 0.42f)
     )
 }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = NutriEmeraldLight,
-    onPrimary = Color(0xFF042F2E),
-    secondary = NutriTeal,
-    onSecondary = Color(0xFF082F49),
-    tertiary = NutriAmber,
+    primary = Color(0xFFFFFFFF),
+    onPrimary = Color(0xFF09090B),
+    secondary = Color(0xFFD4D4D8),
+    onSecondary = Color(0xFF09090B),
+    tertiary = Color(0xFFA1A1AA),
     background = DarkBgBase,
     onBackground = DarkTextPrimary,
     surface = DarkSurface,
     onSurface = DarkTextPrimary,
-    surfaceVariant = Color(0xFF1E293B),
+    surfaceVariant = Color(0xFF27272A),
     onSurfaceVariant = DarkTextSecondary,
-    error = NutriCoral,
-    onError = Color.White
+    error = Color(0xFFE4E4E7),
+    onError = Color(0xFF09090B)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = NutriEmerald,
-    onPrimary = Color.White,
-    secondary = Color(0xFF0891B2),
-    onSecondary = Color.White,
-    tertiary = Color(0xFFD97706),
+    primary = Color(0xFF09090B),
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF3F3F46),
+    onSecondary = Color(0xFFFFFFFF),
+    tertiary = Color(0xFF71717A),
     background = LightBgBase,
     onBackground = LightTextPrimary,
     surface = LightSurface,
     onSurface = LightTextPrimary,
-    surfaceVariant = Color(0xFFE2E8F0),
+    surfaceVariant = Color(0xFFE4E4E7),
     onSurfaceVariant = LightTextSecondary,
-    error = Color(0xFFE11D48),
-    onError = Color.White
+    error = Color(0xFF27272A),
+    onError = Color(0xFFFFFFFF)
 )
 
 @Composable
@@ -106,9 +106,9 @@ fun NutriLensTheme(
             textSecondary = DarkTextSecondary,
             textTertiary = DarkTextTertiary,
             bgBase = DarkBgBase,
-            blob1 = NutriEmerald.copy(alpha = 0.36f),
-            blob2 = NutriTeal.copy(alpha = 0.28f),
-            blob3 = NutriViolet.copy(alpha = 0.24f)
+            blob1 = Color(0xFFFFFFFF).copy(alpha = 0.16f),
+            blob2 = Color(0xFF71717A).copy(alpha = 0.24f),
+            blob3 = Color(0xFF27272A).copy(alpha = 0.42f)
         )
     } else {
         NutriColors(
@@ -121,9 +121,9 @@ fun NutriLensTheme(
             textSecondary = LightTextSecondary,
             textTertiary = LightTextTertiary,
             bgBase = LightBgBase,
-            blob1 = NutriEmerald.copy(alpha = 0.24f),
-            blob2 = NutriSky.copy(alpha = 0.26f),
-            blob3 = NutriAmber.copy(alpha = 0.16f)
+            blob1 = Color(0xFF000000).copy(alpha = 0.10f),
+            blob2 = Color(0xFF71717A).copy(alpha = 0.14f),
+            blob3 = Color(0xFFFFFFFF).copy(alpha = 0.55f)
         )
     }
 

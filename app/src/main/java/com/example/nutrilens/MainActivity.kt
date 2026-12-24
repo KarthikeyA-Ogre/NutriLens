@@ -4,44 +4,231 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.nutrilens.ui.NutriLensViewModel
+import com.example.nutrilens.ui.components.AnimatedMeshBackground
+import com.example.nutrilens.ui.components.FloatingGlassBottomBar
+import com.example.nutrilens.ui.navigation.Routes
+import com.example.nutrilens.ui.screens.home.HomeScreen
+import com.example.nutrilens.ui.screens.log.LogScreen
+import com.example.nutrilens.ui.screens.onboarding.OnboardingScreen
+import com.example.nutrilens.ui.screens.onboarding.ProfileSetupScreen
+import com.example.nutrilens.ui.screens.profile.ProfileScreen
+import com.example.nutrilens.ui.screens.progress.ProgressScreen
+import com.example.nutrilens.ui.screens.scan.ScanMode
+import com.example.nutrilens.ui.screens.scan.ScanScreen
 import com.example.nutrilens.ui.theme.NutriLensTheme
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+
+        val app = application as NutriLensApp
         setContent {
-            NutriLensTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Greeting(
-                        name = "Android",
-                        modifier = Modifier.padding(innerPadding)
-                    )
-                }
+            val vm: NutriLensViewModel = viewModel(
+                factory = NutriLensViewModel.Factory(app, app.container)
+            )
+            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+
+            NutriLensTheme(themeMode = themeMode) {
+                NutriLensRoot(vm = vm)
             }
         }
     }
 }
 
 @Composable
-fun Greeting(name: String, modifier: Modifier = Modifier) {
-    Text(
-        text = "Hello $name!",
-        modifier = modifier
-    )
-}
+private fun NutriLensRoot(vm: NutriLensViewModel) {
+    val onboardingDone by vm.onboardingCompleted.collectAsStateWithLifecycle()
+    if (onboardingDone == null) return
 
-@Preview(showBackground = true)
-@Composable
-fun GreetingPreview() {
-    NutriLensTheme {
-        Greeting("Android")
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+    val showBottomBar = currentRoute in Routes.bottomBarRoutes
+
+    val hazeState = rememberHazeState()
+
+    val selectedDate by vm.selectedDateIso.collectAsStateWithLifecycle()
+    val profile by vm.userProfile.collectAsStateWithLifecycle()
+    val todayLogs by vm.foodLogsForSelectedDate.collectAsStateWithLifecycle()
+    val waterMl by vm.waterForSelectedDate.collectAsStateWithLifecycle()
+    val allLogs by vm.allFoodLogs.collectAsStateWithLifecycle()
+    val loggedDates by vm.loggedDates.collectAsStateWithLifecycle()
+    val weightLogs by vm.weightLogs.collectAsStateWithLifecycle()
+    val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val weightUnit by vm.weightUnit.collectAsStateWithLifecycle()
+    val scanState by vm.scanState.collectAsStateWithLifecycle()
+    val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
+    val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
+
+    val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Blurred drifting mesh background marked as Haze source
+        AnimatedMeshBackground(
+            modifier = Modifier.hazeSource(hazeState)
+        )
+
+        NavHost(
+            navController = navController,
+            startDestination = startDestination,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            composable(Routes.ONBOARDING) {
+                OnboardingScreen(
+                    hazeState = hazeState,
+                    onFinished = {
+                        navController.navigate(Routes.PROFILE_SETUP)
+                    }
+                )
+            }
+
+            composable(Routes.PROFILE_SETUP) {
+                ProfileSetupScreen(
+                    hazeState = hazeState,
+                    initialProfile = if (onboardingDone == true) profile else null,
+                    onSave = { updated ->
+                        vm.saveProfile(updated, markOnboardingDone = true)
+                        navController.navigate(Routes.HOME) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                )
+            }
+
+            composable(Routes.HOME) {
+                HomeScreen(
+                    selectedDateIso = selectedDate,
+                    onShiftDate = vm::shiftDate,
+                    profile = profile,
+                    foodLogs = todayLogs,
+                    waterMl = waterMl,
+                    hazeState = hazeState,
+                    onDeleteFoodLog = vm::deleteFoodLog,
+                    onAddWater = vm::addWater,
+                    onUndoWater = vm::undoWater,
+                    onOpenScan = { navController.navigate(Routes.SCAN) }
+                )
+            }
+
+            composable(Routes.PROGRESS) {
+                ProgressScreen(
+                    allFoodLogs = allLogs,
+                    weightLogs = weightLogs,
+                    loggedDates = loggedDates,
+                    calorieGoal = profile.dailyCalorieGoal,
+                    weightUnit = weightUnit,
+                    hazeState = hazeState,
+                    onAddWeight = vm::addWeight,
+                    onDeleteWeight = vm::deleteWeight
+                )
+            }
+
+            composable(Routes.LOG) {
+                LogScreen(
+                    allLogs = allLogs,
+                    hazeState = hazeState,
+                    onUpdateLog = vm::updateFoodLog,
+                    onDeleteLog = vm::deleteFoodLog,
+                    onOpenManualAdd = { navController.navigate(Routes.SCAN) }
+                )
+            }
+
+            composable(Routes.PROFILE) {
+                ProfileScreen(
+                    profile = profile,
+                    themeMode = themeMode,
+                    weightUnit = weightUnit,
+                    isTestingGemini = isTestingGemini,
+                    geminiTestResult = geminiTestResult,
+                    hazeState = hazeState,
+                    onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
+                    onThemeChange = vm::setThemeMode,
+                    onUnitChange = vm::setWeightUnit,
+                    onTestGemini = vm::testGeminiConnection,
+                    onClearAllData = {
+                        vm.clearAllData {
+                            navController.navigate(Routes.ONBOARDING) {
+                                popUpTo(0) { inclusive = true }
+                            }
+                        }
+                    }
+                )
+            }
+
+            composable(Routes.SCAN) {
+                ScanScreen(
+                    initialMode = ScanMode.FOOD,
+                    isAnalyzing = scanState.isAnalyzing,
+                    error = scanState.error,
+                    draftItems = scanState.draftItems,
+                    draftPhotoPath = scanState.draftPhotoPath,
+                    draftSummary = scanState.draftSummary,
+                    selectedMealType = scanState.selectedMealType,
+                    extraContext = scanState.extraContext,
+                    canReanalyze = scanState.lastJpegBytes != null,
+                    hazeState = hazeState,
+                    onBack = {
+                        vm.dismissScanSheet()
+                        navController.popBackStack()
+                    },
+                    onAnalyzeImageFile = vm::analyzeImageFile,
+                    onAnalyzeImageUri = vm::analyzeImageUri,
+                    onBarcodeDetected = vm::lookupBarcode,
+                    onSelectManualFood = vm::openManualDraft,
+                    onUpdateDraftItem = vm::updateDraftItem,
+                    onDeleteDraftItem = vm::deleteDraftItem,
+                    onAddDraftItem = vm::addDraftItem,
+                    onMealTypeChange = vm::setDraftMealType,
+                    onExtraContextChange = vm::setExtraContext,
+                    onReanalyze = vm::reanalyzeWithContext,
+                    onConfirmLog = {
+                        vm.confirmDraftLog {
+                            navController.navigate(Routes.HOME) {
+                                popUpTo(Routes.HOME) { inclusive = true }
+                            }
+                        }
+                    },
+                    onDismissSheet = vm::dismissScanSheet,
+                    onDismissError = vm::dismissScanError
+                )
+            }
+        }
+
+        if (showBottomBar) {
+            FloatingGlassBottomBar(
+                currentRoute = currentRoute,
+                onNavigate = { route ->
+                    if (route == Routes.SCAN) {
+                        navController.navigate(Routes.SCAN)
+                    } else {
+                        navController.navigate(route) {
+                            popUpTo(Routes.HOME) { saveState = true }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                },
+                hazeState = hazeState,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
     }
 }

@@ -1,0 +1,333 @@
+package com.example.nutrilens.ui
+
+import android.app.Application
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.nutrilens.core.DateUtils
+import com.example.nutrilens.core.ImageProcessor
+import com.example.nutrilens.core.WeightUnit
+import com.example.nutrilens.data.local.FoodLogEntity
+import com.example.nutrilens.data.local.UserProfileEntity
+import com.example.nutrilens.data.local.WeightLogEntity
+import com.example.nutrilens.data.remote.BarcodeLookupOutcome
+import com.example.nutrilens.data.remote.GeminiConnectionTestResult
+import com.example.nutrilens.data.remote.GeminiScanOutcome
+import com.example.nutrilens.di.AppContainer
+import com.example.nutrilens.domain.DraftFoodItem
+import com.example.nutrilens.domain.MealType
+import com.example.nutrilens.domain.ScanError
+import com.example.nutrilens.ui.theme.ThemeMode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.Calendar
+
+data class ScanUiState(
+    val isAnalyzing: Boolean = false,
+    val error: ScanError? = null,
+    val draftItems: List<DraftFoodItem>? = null,
+    val draftPhotoPath: String? = null,
+    val draftSummary: String = "",
+    val selectedMealType: MealType = MealType.guessForCurrentHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)),
+    val extraContext: String = "",
+    val lastJpegBytes: ByteArray? = null
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class NutriLensViewModel(
+    application: Application,
+    private val container: AppContainer
+) : AndroidViewModel(application) {
+
+    private val repo = container.repository
+    private val prefs = container.preferences
+
+    val onboardingCompleted: StateFlow<Boolean?> = prefs.onboardingCompleted
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val themeMode: StateFlow<ThemeMode> = prefs.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
+
+    val weightUnit: StateFlow<WeightUnit> = prefs.weightUnit
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeightUnit.KG)
+
+    val userProfile: StateFlow<UserProfileEntity> = repo.observeUserProfile()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UserProfileEntity())
+        .let { flow ->
+            val fallback = MutableStateFlow(UserProfileEntity())
+            viewModelScope.launch {
+                repo.observeUserProfile().collect { fallback.value = it ?: UserProfileEntity() }
+            }
+            fallback.asStateFlow()
+        }
+
+    private val _selectedDateIso = MutableStateFlow(DateUtils.todayIso())
+    val selectedDateIso: StateFlow<String> = _selectedDateIso.asStateFlow()
+
+    val foodLogsForSelectedDate: StateFlow<List<FoodLogEntity>> = _selectedDateIso
+        .flatMapLatest { repo.observeFoodLogsForDate(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val waterForSelectedDate: StateFlow<Int> = _selectedDateIso
+        .flatMapLatest { repo.observeWaterTotalForDate(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val allFoodLogs: StateFlow<List<FoodLogEntity>> = repo.observeAllFoodLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val loggedDates: StateFlow<List<String>> = repo.observeLoggedDates()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val weightLogs: StateFlow<List<WeightLogEntity>> = repo.observeAllWeightLogs()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _scanState = MutableStateFlow(ScanUiState())
+    val scanState: StateFlow<ScanUiState> = _scanState.asStateFlow()
+
+    private val _isTestingGemini = MutableStateFlow(false)
+    val isTestingGemini: StateFlow<Boolean> = _isTestingGemini.asStateFlow()
+
+    private val _geminiTestResult = MutableStateFlow<GeminiConnectionTestResult?>(null)
+    val geminiTestResult: StateFlow<GeminiConnectionTestResult?> = _geminiTestResult.asStateFlow()
+
+    fun shiftDate(delta: Long) {
+        _selectedDateIso.value = DateUtils.shiftDays(_selectedDateIso.value, delta)
+    }
+
+    fun saveProfile(profile: UserProfileEntity, markOnboardingDone: Boolean = false) {
+        viewModelScope.launch {
+            repo.saveUserProfile(profile)
+            if (markOnboardingDone) {
+                prefs.setOnboardingCompleted(true)
+            }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setWeightUnit(unit: WeightUnit) {
+        viewModelScope.launch { prefs.setWeightUnit(unit) }
+    }
+
+    fun addWater(amountMl: Int) {
+        viewModelScope.launch { repo.addWater(_selectedDateIso.value, amountMl) }
+    }
+
+    fun undoWater() {
+        viewModelScope.launch { repo.undoLastWater(_selectedDateIso.value) }
+    }
+
+    fun addWeight(weightKg: Double, note: String) {
+        viewModelScope.launch { repo.addWeightLog(DateUtils.todayIso(), weightKg, note) }
+    }
+
+    fun deleteWeight(log: WeightLogEntity) {
+        viewModelScope.launch { repo.deleteWeightLog(log) }
+    }
+
+    fun updateFoodLog(log: FoodLogEntity) {
+        viewModelScope.launch { repo.updateFoodLog(log) }
+    }
+
+    fun deleteFoodLog(log: FoodLogEntity) {
+        viewModelScope.launch { repo.deleteFoodLog(log) }
+    }
+
+    fun analyzeImageFile(file: File) {
+        viewModelScope.launch {
+            _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
+            val processed = ImageProcessor.processFile(getApplication(), file)
+            file.delete()
+            processed.fold(
+                onSuccess = { img -> runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "") },
+                onFailure = { ex ->
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = ScanError.InvalidResponse(ex.message ?: "Image processing failed")
+                    )
+                }
+            )
+        }
+    }
+
+    fun analyzeImageUri(uri: Uri) {
+        viewModelScope.launch {
+            _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
+            val processed = ImageProcessor.processUri(getApplication(), uri)
+            processed.fold(
+                onSuccess = { img -> runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "") },
+                onFailure = { ex ->
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = ScanError.InvalidResponse(ex.message ?: "Could not open image")
+                    )
+                }
+            )
+        }
+    }
+
+    fun reanalyzeWithContext() {
+        val state = _scanState.value
+        val bytes = state.lastJpegBytes ?: return
+        viewModelScope.launch {
+            _scanState.value = state.copy(isAnalyzing = true, error = null)
+            runGeminiAnalysis(bytes, state.draftPhotoPath, state.extraContext)
+        }
+    }
+
+    private suspend fun runGeminiAnalysis(bytes: ByteArray, photoPath: String?, context: String) {
+        when (val outcome = container.geminiApiService.analyzeFoodImage(bytes, context)) {
+            is GeminiScanOutcome.Success -> {
+                _scanState.value = _scanState.value.copy(
+                    isAnalyzing = false,
+                    error = null,
+                    draftItems = outcome.items,
+                    draftPhotoPath = photoPath,
+                    draftSummary = outcome.summary,
+                    lastJpegBytes = bytes
+                )
+            }
+            is GeminiScanOutcome.Failure -> {
+                _scanState.value = _scanState.value.copy(
+                    isAnalyzing = false,
+                    error = outcome.error,
+                    draftPhotoPath = photoPath,
+                    lastJpegBytes = bytes
+                )
+            }
+        }
+    }
+
+    fun lookupBarcode(code: String) {
+        viewModelScope.launch {
+            _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
+            when (val outcome = container.openFoodFactsService.lookupBarcode(code)) {
+                is BarcodeLookupOutcome.Success -> {
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = null,
+                        draftItems = listOf(outcome.item),
+                        draftPhotoPath = null,
+                        draftSummary = "Barcode result",
+                        lastJpegBytes = null
+                    )
+                }
+                is BarcodeLookupOutcome.Failure -> {
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = outcome.error
+                    )
+                }
+            }
+        }
+    }
+
+    fun openManualDraft(item: DraftFoodItem) {
+        _scanState.value = _scanState.value.copy(
+            error = null,
+            draftItems = listOf(item),
+            draftPhotoPath = null,
+            draftSummary = "Manual entry",
+            lastJpegBytes = null
+        )
+    }
+
+    fun updateDraftItem(updated: DraftFoodItem) {
+        val list = _scanState.value.draftItems ?: return
+        _scanState.value = _scanState.value.copy(
+            draftItems = list.map { if (it.localId == updated.localId) updated else it }
+        )
+    }
+
+    fun deleteDraftItem(localId: String) {
+        val list = _scanState.value.draftItems ?: return
+        _scanState.value = _scanState.value.copy(
+            draftItems = list.filterNot { it.localId == localId }
+        )
+    }
+
+    fun addDraftItem(item: DraftFoodItem) {
+        val list = _scanState.value.draftItems ?: emptyList()
+        _scanState.value = _scanState.value.copy(draftItems = list + item)
+    }
+
+    fun setDraftMealType(mealType: MealType) {
+        _scanState.value = _scanState.value.copy(selectedMealType = mealType)
+    }
+
+    fun setExtraContext(context: String) {
+        _scanState.value = _scanState.value.copy(extraContext = context)
+    }
+
+    fun dismissScanSheet() {
+        _scanState.value = ScanUiState(selectedMealType = _scanState.value.selectedMealType)
+    }
+
+    fun dismissScanError() {
+        _scanState.value = _scanState.value.copy(error = null)
+    }
+
+    fun confirmDraftLog(onLogged: () -> Unit) {
+        val state = _scanState.value
+        val items = state.draftItems.orEmpty()
+        if (items.isEmpty()) return
+
+        viewModelScope.launch {
+            val entities = items.map { item ->
+                FoodLogEntity(
+                    date = _selectedDateIso.value,
+                    mealType = state.selectedMealType.name,
+                    name = item.name.trim().ifBlank { "Food item" },
+                    grams = item.effectiveGrams,
+                    kcalPer100g = item.kcalPer100g,
+                    proteinPer100g = item.proteinPer100g,
+                    carbsPer100g = item.carbsPer100g,
+                    fatPer100g = item.fatPer100g,
+                    fiberPer100g = item.fiberPer100g,
+                    photoPath = state.draftPhotoPath
+                )
+            }
+            repo.addFoodLogs(entities)
+            dismissScanSheet()
+            onLogged()
+        }
+    }
+
+    fun testGeminiConnection() {
+        viewModelScope.launch {
+            _isTestingGemini.value = true
+            _geminiTestResult.value = null
+            _geminiTestResult.value = container.geminiApiService.testConnection()
+            _isTestingGemini.value = false
+        }
+    }
+
+    fun clearAllData(onCleared: () -> Unit) {
+        viewModelScope.launch {
+            repo.clearAllData()
+            prefs.clear()
+            _geminiTestResult.value = null
+            onCleared()
+        }
+    }
+
+    class Factory(
+        private val application: Application,
+        private val container: AppContainer
+    ) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            NutriLensViewModel(application, container) as T
+    }
+}

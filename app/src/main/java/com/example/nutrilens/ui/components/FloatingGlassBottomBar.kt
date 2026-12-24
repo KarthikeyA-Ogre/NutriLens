@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -39,8 +38,6 @@ import androidx.compose.ui.unit.dp
 import com.example.nutrilens.R
 import com.example.nutrilens.ui.navigation.Routes
 import com.example.nutrilens.ui.theme.LocalNutriColors
-import com.example.nutrilens.ui.theme.NutriEmerald
-import com.example.nutrilens.ui.theme.NutriTeal
 import dev.chrisbanes.haze.HazeState
 
 @Composable
@@ -102,17 +99,15 @@ fun FloatingGlassBottomBar(
             }
         }
 
-        // Large elevated center Scan button
+        // Large elevated center Scan button (crisp monochrome)
         Box(
             modifier = Modifier
                 .offset(y = (-14).dp)
                 .size(66.dp)
-                .shadow(16.dp, CircleShape, ambientColor = NutriEmerald, spotColor = NutriEmerald)
+                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
-                .background(
-                    Brush.linearGradient(colors = listOf(NutriEmerald, NutriTeal))
-                )
-                .border(2.dp, Color.White.copy(alpha = if (colors.isDark) 0.4f else 0.85f), CircleShape)
+                .background(if (colors.isDark) Color.White else Color(0xFF09090B))
+                .border(2.dp, if (colors.isDark) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.85f), CircleShape)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -123,7 +118,7 @@ fun FloatingGlassBottomBar(
             Icon(
                 painter = painterResource(id = R.drawable.ic_nutrilens_mark),
                 contentDescription = "Scan food",
-                tint = Color.White,
+                tint = if (colors.isDark) Color(0xFF09090B) else Color.White,
                 modifier = Modifier.size(34.dp)
             )
         }

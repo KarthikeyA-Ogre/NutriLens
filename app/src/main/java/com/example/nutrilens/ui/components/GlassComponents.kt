@@ -37,6 +37,7 @@ import com.example.nutrilens.ui.theme.LocalNutriColors
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
 /**
@@ -67,14 +68,18 @@ fun GlassCard(
         )
     }
 
+    val blurStyle = remember(fill) {
+        HazeBlurStyle {
+            blurRadius(24.dp)
+            noiseFactor(0.04f)
+            colorEffects(listOf(HazeColorEffect.tint(fill)))
+        }
+    }
+
     val blurModifier = if (supportsBlur) {
         Modifier.hazeBlur(
             input = HazeInput.Sources(hazeState),
-            style = HazeBlurStyle(
-                backgroundColor = fill,
-                blurRadius = 24.dp,
-                noiseFactor = 0.04f
-            )
+            style = blurStyle
         )
     } else {
         Modifier.background(fill)

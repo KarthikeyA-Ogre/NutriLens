@@ -1,0 +1,298 @@
+package com.example.nutrilens.data.remote
+
+import android.util.Base64
+import com.example.nutrilens.BuildConfig
+import com.example.nutrilens.core.Constants
+import com.example.nutrilens.domain.DraftFoodItem
+import com.example.nutrilens.domain.ScanError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+
+sealed class GeminiScanOutcome {
+    data class Success(val items: List<DraftFoodItem>, val summary: String) : GeminiScanOutcome()
+    data class Failure(val error: ScanError) : GeminiScanOutcome()
+}
+
+data class GeminiConnectionTestResult(
+    val success: Boolean,
+    val message: String
+)
+
+class GeminiApiService(
+    private val client: OkHttpClient,
+    private val apiKey: String = BuildConfig.GEMINI_API_KEY
+) {
+    private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+    private val json = Json { ignoreUnknownKeys = true }
+
+    suspend fun analyzeFoodImage(
+        jpegBytes: ByteArray,
+        extraContext: String = ""
+    ): GeminiScanOutcome = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext GeminiScanOutcome.Failure(ScanError.MissingApiKey)
+        }
+
+        val base64Image = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+        val prompt = buildFoodPrompt(extraContext)
+        val bodyJson = buildVisionRequestBody(prompt, base64Image)
+
+        val modelsToTry = listOf(Constants.GEMINI_MODEL) + Constants.GEMINI_FALLBACK_MODELS
+        var lastError: ScanError = ScanError.InvalidResponse("Unknown error")
+
+        for ((index, model) in modelsToTry.withIndex()) {
+            when (val http = executeGenerateContent(bodyJson, model)) {
+                is HttpCallResult.Success -> {
+                    when (val parsed = GeminiJsonParser.parseFoodResponse(http.text)) {
+                        is ParsedGeminiResult.Success -> {
+                            return@withContext GeminiScanOutcome.Success(parsed.items, parsed.summary)
+                        }
+                        is ParsedGeminiResult.Failure -> {
+                            lastError = parsed.error
+                            if (parsed.error is ScanError.NoFoodFound) {
+                                return@withContext GeminiScanOutcome.Failure(parsed.error)
+                            }
+                            if (index < modelsToTry.lastIndex) {
+                                delay(600L)
+                            }
+                        }
+                    }
+                }
+                is HttpCallResult.Failure -> {
+                    lastError = http.error
+                    val isRetryable = http.statusCode in setOf(404, 500, 502, 503, 504) ||
+                        http.error is ScanError.Timeout
+                    if (!isRetryable || index == modelsToTry.lastIndex) {
+                        return@withContext GeminiScanOutcome.Failure(http.error)
+                    }
+                    delay(900L)
+                }
+            }
+        }
+        GeminiScanOutcome.Failure(lastError)
+    }
+
+    suspend fun testConnection(): GeminiConnectionTestResult = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext GeminiConnectionTestResult(
+                success = false,
+                message = ScanError.MissingApiKey.message
+            )
+        }
+
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") {
+                        add(buildJsonObject { put("text", "Reply with the single word: OK") })
+                    }
+                })
+            }
+            putJsonObject("generationConfig") {
+                // Thinking models need headroom beyond the final reply word
+                put("maxOutputTokens", 256)
+                put("temperature", 0)
+            }
+        }.toString()
+
+        when (val result = executeGenerateContent(body, Constants.GEMINI_MODEL)) {
+            is HttpCallResult.Success -> GeminiConnectionTestResult(
+                success = true,
+                message = "Connected! Model ${Constants.GEMINI_MODEL} responded: \"${result.text.trim().take(32)}\""
+            )
+            is HttpCallResult.Failure -> {
+                val fallback = Constants.GEMINI_FALLBACK_MODELS.firstOrNull()
+                if (fallback != null && result.statusCode in setOf(404, 500, 502, 503, 504)) {
+                    when (val fb = executeGenerateContent(body, fallback)) {
+                        is HttpCallResult.Success -> GeminiConnectionTestResult(
+                            success = true,
+                            message = "${Constants.GEMINI_MODEL} was busy (${result.statusCode}), fallback $fallback responded: \"${fb.text.trim().take(32)}\""
+                        )
+                        is HttpCallResult.Failure -> GeminiConnectionTestResult(
+                            success = false,
+                            message = "${result.error.title}: ${result.error.message}"
+                        )
+                    }
+                } else {
+                    GeminiConnectionTestResult(
+                        success = false,
+                        message = "${result.error.title}: ${result.error.message}"
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildFoodPrompt(extraContext: String): String {
+        val contextLine = if (extraContext.isNotBlank()) {
+            "\nUser-provided context (incorporate carefully): ${extraContext.trim()}"
+        } else ""
+
+        return """
+            You are an expert nutritionist analyzing a meal photo for a calorie tracking app.
+            Identify EVERY distinct food item visible on the plate separately (support both Indian and international dishes, e.g. roti/chapati, dal, sabzi, paneer, rice, biryani, chutney, raita, salad, sauces, drinks).
+            If no food is present in the image, return {"items": [], "meal_summary": "No food found"}.
+
+            For each item, estimate:
+            - name: concise common name
+            - estimated_weight_g: realistic portion weight in grams
+            - kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, fiber_per_100g: accurate per-100g cooked nutrition values
+            - confidence: 0.0 to 1.0 reflecting visual certainty
+            - notes: brief assumptions about oil, ghee, sugar, gravy, or preparation method
+            $contextLine
+            Return ONLY valid JSON matching the schema.
+        """.trimIndent()
+    }
+
+    private fun buildVisionRequestBody(prompt: String, base64Image: String): String =
+        buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") {
+                        add(buildJsonObject { put("text", prompt) })
+                        add(buildJsonObject {
+                            putJsonObject("inlineData") {
+                                put("mimeType", "image/jpeg")
+                                put("data", base64Image)
+                            }
+                        })
+                    }
+                })
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.2)
+                put("maxOutputTokens", 2048)
+                put("responseMimeType", "application/json")
+                put("responseSchema", buildResponseSchema())
+            }
+        }.toString()
+
+    private fun buildResponseSchema(): JsonObject = buildJsonObject {
+        put("type", "OBJECT")
+        putJsonObject("properties") {
+            putJsonObject("meal_summary") { put("type", "STRING") }
+            putJsonObject("items") {
+                put("type", "ARRAY")
+                putJsonObject("items") {
+                    put("type", "OBJECT")
+                    putJsonObject("properties") {
+                        putJsonObject("name") { put("type", "STRING") }
+                        putJsonObject("estimated_weight_g") { put("type", "NUMBER") }
+                        putJsonObject("kcal_per_100g") { put("type", "NUMBER") }
+                        putJsonObject("protein_per_100g") { put("type", "NUMBER") }
+                        putJsonObject("carbs_per_100g") { put("type", "NUMBER") }
+                        putJsonObject("fat_per_100g") { put("type", "NUMBER") }
+                        putJsonObject("fiber_per_100g") { put("type", "NUMBER") }
+                        putJsonObject("confidence") { put("type", "NUMBER") }
+                        putJsonObject("notes") { put("type", "STRING") }
+                    }
+                    put(
+                        "required",
+                        buildJsonArray {
+                            add(kotlinx.serialization.json.JsonPrimitive("name"))
+                            add(kotlinx.serialization.json.JsonPrimitive("estimated_weight_g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("kcal_per_100g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("protein_per_100g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("carbs_per_100g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("fat_per_100g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("fiber_per_100g"))
+                            add(kotlinx.serialization.json.JsonPrimitive("confidence"))
+                            add(kotlinx.serialization.json.JsonPrimitive("notes"))
+                        }
+                    )
+                }
+            }
+        }
+        put(
+            "required",
+            buildJsonArray {
+                add(kotlinx.serialization.json.JsonPrimitive("items"))
+            }
+        )
+    }
+
+    private fun executeGenerateContent(
+        bodyJson: String,
+        model: String = Constants.GEMINI_MODEL
+    ): HttpCallResult {
+        val url = "${Constants.GEMINI_BASE_URL}/$model:generateContent?key=$apiKey"
+        val request = Request.Builder()
+            .url(url)
+            .post(bodyJson.toRequestBody(jsonMediaType))
+            .build()
+
+        return try {
+            client.newCall(request).execute().use { response ->
+                val rawBody = response.body.string()
+                if (!response.isSuccessful) {
+                    val apiMessage = extractErrorMessage(rawBody)
+                    val mapped = when (response.code) {
+                        401, 403 -> ScanError.Unauthorized
+                        429 -> ScanError.QuotaExceeded
+                        504 -> ScanError.Timeout
+                        503 -> ScanError.ApiError(503, "Gemini servers are temporarily busy. Please try again.")
+                        else -> ScanError.ApiError(response.code, apiMessage)
+                    }
+                    return HttpCallResult.Failure(mapped, response.code)
+                }
+                val text = extractCandidateText(rawBody)
+                if (text.isNullOrBlank()) {
+                    HttpCallResult.Failure(ScanError.InvalidResponse("No candidate text in response"))
+                } else {
+                    HttpCallResult.Success(text)
+                }
+            }
+        } catch (_: UnknownHostException) {
+            HttpCallResult.Failure(ScanError.NoInternet)
+        } catch (_: SocketTimeoutException) {
+            HttpCallResult.Failure(ScanError.Timeout)
+        } catch (e: Exception) {
+            HttpCallResult.Failure(ScanError.ApiError(0, e.message ?: "Network error"))
+        }
+    }
+
+    private fun extractCandidateText(rawBody: String): String? = runCatching {
+        val root = json.parseToJsonElement(rawBody).jsonObject
+        val parts = root["candidates"]?.jsonArray?.firstOrNull()
+            ?.jsonObject?.get("content")?.jsonObject
+            ?.get("parts")?.jsonArray
+            ?: return@runCatching null
+
+        // Prefer the last non-thought text part (for thinking models)
+        parts.mapNotNull { element ->
+            val obj = element.jsonObject
+            val isThought = obj["thought"]?.jsonPrimitive?.contentOrNull == "true"
+            if (isThought) null else obj["text"]?.jsonPrimitive?.contentOrNull
+        }.firstOrNull { it.isNotBlank() }
+            ?: parts.firstNotNullOfOrNull { it.jsonObject["text"]?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank) }
+    }.getOrNull()
+
+    private fun extractErrorMessage(rawBody: String): String = runCatching {
+        val root = json.parseToJsonElement(rawBody).jsonObject
+        root["error"]?.jsonObject?.get("message")?.jsonPrimitive?.contentOrNull
+            ?.take(140) ?: rawBody.take(140)
+    }.getOrDefault(rawBody.take(140))
+
+    private sealed class HttpCallResult {
+        data class Success(val text: String) : HttpCallResult()
+        data class Failure(val error: ScanError, val statusCode: Int = 0) : HttpCallResult()
+    }
+}

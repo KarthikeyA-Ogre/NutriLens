@@ -6,8 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.nutrilens.core.Constants
 import com.example.nutrilens.core.DateUtils
 import com.example.nutrilens.core.ImageProcessor
+import com.example.nutrilens.core.PhotoQuality
 import com.example.nutrilens.core.WeightUnit
 import com.example.nutrilens.data.local.FoodLogEntity
 import com.example.nutrilens.data.local.UserProfileEntity
@@ -67,7 +69,10 @@ class NutriLensViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     val selectedGeminiModel: StateFlow<String> = prefs.selectedGeminiModel
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.nutrilens.core.Constants.GEMINI_MODEL)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), Constants.GEMINI_MODEL)
+
+    val photoQuality: StateFlow<PhotoQuality> = prefs.photoQuality
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), PhotoQuality.FAST)
 
     val exerciseKcalByDate: StateFlow<Map<String, Int>> = prefs.exerciseKcalByDate
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
@@ -295,11 +300,24 @@ class NutriLensViewModel(
 
     fun setSelectedGeminiModel(model: String) {
         viewModelScope.launch {
-            val cleaned = model.trim().ifBlank { com.example.nutrilens.core.Constants.GEMINI_MODEL }
+            val cleaned = model.trim().ifBlank { Constants.GEMINI_MODEL }
             prefs.setSelectedGeminiModel(cleaned)
             container.geminiApiService.setSelectedModel(cleaned)
             _geminiTestResult.value = null
         }
+    }
+
+    fun setPhotoQuality(quality: PhotoQuality) {
+        viewModelScope.launch {
+            prefs.setPhotoQuality(quality)
+        }
+    }
+
+    fun reportScanCameraError(title: String, message: String) {
+        _scanState.value = _scanState.value.copy(
+            isAnalyzing = false,
+            error = ScanError.CameraError(title, message)
+        )
     }
 
     fun addExerciseCalories(deltaKcal: Int) {
@@ -418,7 +436,7 @@ class NutriLensViewModel(
                 error = null,
                 draftPhotoPath = file.absolutePath
             )
-            val processed = ImageProcessor.processFile(getApplication(), file)
+            val processed = ImageProcessor.processFile(getApplication(), file, photoQuality.value)
             file.delete()
             processed.fold(
                 onSuccess = { img ->
@@ -428,7 +446,14 @@ class NutriLensViewModel(
                 onFailure = { ex ->
                     _scanState.value = _scanState.value.copy(
                         isAnalyzing = false,
-                        error = ScanError.InvalidResponse(ex.message ?: "Image processing failed")
+                        error = if (ex is OutOfMemoryError) {
+                            ScanError.OutOfMemory
+                        } else {
+                            ScanError.CameraError(
+                                errorTitle = "Couldn't Read Photo",
+                                errorMessage = ex.message ?: "Image processing failed. Please try again or pick another photo."
+                            )
+                        }
                     )
                 }
             )
@@ -438,7 +463,7 @@ class NutriLensViewModel(
     fun analyzeImageUri(uri: Uri) {
         viewModelScope.launch {
             _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
-            val processed = ImageProcessor.processUri(getApplication(), uri)
+            val processed = ImageProcessor.processUri(getApplication(), uri, photoQuality.value)
             processed.fold(
                 onSuccess = { img ->
                     _scanState.value = _scanState.value.copy(draftPhotoPath = img.savedFilePath)
@@ -447,7 +472,14 @@ class NutriLensViewModel(
                 onFailure = { ex ->
                     _scanState.value = _scanState.value.copy(
                         isAnalyzing = false,
-                        error = ScanError.InvalidResponse(ex.message ?: "Could not open image")
+                        error = if (ex is OutOfMemoryError) {
+                            ScanError.OutOfMemory
+                        } else {
+                            ScanError.CameraError(
+                                errorTitle = "Couldn't Open Photo",
+                                errorMessage = ex.message ?: "Could not open the selected image. Please try another photo."
+                            )
+                        }
                     )
                 }
             )

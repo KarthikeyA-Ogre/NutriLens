@@ -249,7 +249,7 @@ fun ScanResultSheet(
             ) {
                 Icon(Icons.Rounded.Info, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
                 Text(
-                    text = "Calories are AI estimates.",
+                    text = "Calories and macros are AI estimates and may sometimes be wrong. Please check and adjust before logging.",
                     style = MaterialTheme.typography.labelMedium,
                     color = colors.textSecondary
                 )

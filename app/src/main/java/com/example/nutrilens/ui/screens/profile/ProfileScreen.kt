@@ -67,6 +67,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.nutrilens.core.Constants
+import com.example.nutrilens.core.PhotoQuality
 import com.example.nutrilens.core.UnitConverter
 import com.example.nutrilens.core.WeightUnit
 import com.example.nutrilens.data.local.UserProfileEntity
@@ -87,6 +88,7 @@ fun ProfileScreen(
     weightUnit: WeightUnit,
     customGeminiApiKey: String,
     selectedGeminiModel: String,
+    photoQuality: PhotoQuality = PhotoQuality.FAST,
     signedInEmail: String?,
     isSyncingCloud: Boolean,
     syncMessage: String?,
@@ -114,6 +116,7 @@ fun ProfileScreen(
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
     onSelectGeminiModel: (String) -> Unit,
+    onPhotoQualityChange: (PhotoQuality) -> Unit = {},
     onTestGemini: () -> Unit,
     onExportCsv: () -> Unit,
     onReplayOnboarding: () -> Unit,
@@ -786,7 +789,7 @@ fun ProfileScreen(
             }
         }
 
-        // Meal Photos & Storage card (shows private storage location, live size, 1-tap clear)
+        // Meal Photos & Storage card (Photo quality + private storage location + live size + 1-tap clear)
         item {
             val context = LocalContext.current
             var storageVersion by remember { mutableStateOf(0) }
@@ -806,7 +809,23 @@ fun ProfileScreen(
 
             GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Photo Storage", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("Camera & Photo Storage", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("Photo quality", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PhotoQuality.entries.forEach { quality ->
+                            SegmentPill(
+                                label = quality.label,
+                                selected = photoQuality == quality,
+                                onClick = { onPhotoQualityChange(quality) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Text(
+                        text = photoQuality.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textTertiary
+                    )
                     Text(
                         text = "100% private: meal photos are saved inside NutriLens internal app storage (files/meal_photos/), never shown in your Gallery, and never uploaded.",
                         style = MaterialTheme.typography.bodyMedium,

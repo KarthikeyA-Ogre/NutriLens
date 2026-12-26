@@ -6,6 +6,11 @@ data class GeminiModelOption(
     val badge: String
 )
 
+enum class PhotoQuality(val label: String, val subtitle: String, val maxDimensionPx: Int) {
+    FAST("Fast", "1280 px • quicker upload", 1280),
+    HIGH_DETAIL("High detail", "1920 px • sharper plates", 1920)
+}
+
 object Constants {
     /**
      * Primary default Gemini model used for food scanning and connection tests.
@@ -34,7 +39,8 @@ object Constants {
     const val OPEN_FOOD_FACTS_BASE_URL = "https://world.openfoodfacts.org/api/v2/product"
 
     const val IMAGE_MAX_DIMENSION_PX = 1280
-    const val IMAGE_JPEG_QUALITY = 88
+    const val IMAGE_JPEG_QUALITY = 85
+    const val IMAGE_MAX_UPLOAD_BYTES = 1_000_000
     const val LOW_CONFIDENCE_THRESHOLD = 0.6
     const val DEFAULT_WATER_GOAL_ML = 2500
     const val DEFAULT_FIBER_GOAL_G = 30

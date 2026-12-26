@@ -5,11 +5,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.view.ScaleGestureDetector
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
-import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraState
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -17,19 +19,23 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.core.content.FileProvider
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,10 +58,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.FlashAuto
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.GridOff
+import androidx.compose.material.icons.rounded.GridOn
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -73,6 +81,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,16 +93,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import coil3.compose.AsyncImage
 import com.example.nutrilens.data.local.CommonFood
 import com.example.nutrilens.data.local.CommonFoodsDatabase
 import com.example.nutrilens.domain.DraftFoodItem
@@ -101,15 +114,15 @@ import com.example.nutrilens.domain.ScanError
 import com.example.nutrilens.ui.components.GlassButton
 import com.example.nutrilens.ui.components.GlassCard
 import com.example.nutrilens.ui.theme.LocalNutriColors
-import com.example.nutrilens.ui.theme.NutriCoral
-import com.example.nutrilens.ui.theme.NutriEmerald
-import com.example.nutrilens.ui.theme.NutriTeal
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.common.InputImage
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.delay
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.roundToInt
 
@@ -117,6 +130,18 @@ enum class ScanMode(val label: String) {
     FOOD("Food"),
     BARCODE("Barcode"),
     MANUAL("Manual")
+}
+
+private enum class FlashOption(val label: String, val captureMode: Int) {
+    OFF("Off", ImageCapture.FLASH_MODE_OFF),
+    AUTO("Auto", ImageCapture.FLASH_MODE_AUTO),
+    ON("On", ImageCapture.FLASH_MODE_ON);
+
+    fun next(): FlashOption = when (this) {
+        OFF -> AUTO
+        AUTO -> ON
+        ON -> OFF
+    }
 }
 
 @Composable
@@ -134,6 +159,7 @@ fun ScanScreen(
     hazeState: HazeState?,
     onBack: () -> Unit,
     onOpenApiSettings: () -> Unit = {},
+    onCameraError: (String, String) -> Unit = { _, _ -> },
     onAnalyzeImageFile: (File) -> Unit,
     onAnalyzeImageUri: (Uri) -> Unit,
     onBarcodeDetected: (String) -> Unit,
@@ -150,9 +176,17 @@ fun ScanScreen(
 ) {
     val context = LocalContext.current
     var mode by remember { mutableStateOf(initialMode) }
-    var flashOn by remember { mutableStateOf(false) }
-    var useFrontCamera by remember { mutableStateOf(false) }
+    var flashOption by remember { mutableStateOf(FlashOption.AUTO) }
+    var showGrid by remember { mutableStateOf(false) }
+    var availableLenses by remember { mutableStateOf<List<CameraLensOption>>(emptyList()) }
+    var selectedLens by remember { mutableStateOf<CameraLensOption?>(null) }
+    var zoomRatio by remember { mutableFloatStateOf(1f) }
+    var showZoomPill by remember { mutableStateOf(false) }
+    var focusPoint by remember { mutableStateOf<Offset?>(null) }
+    var cameraHasFlash by remember { mutableStateOf(false) }
+    var cameraBindNonce by remember { mutableIntStateOf(0) }
     var pendingSystemPhoto by remember { mutableStateOf<File?>(null) }
+
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -199,6 +233,10 @@ fun ScanScreen(
         }.onFailure {
             pendingSystemPhoto?.delete()
             pendingSystemPhoto = null
+            onCameraError(
+                "Camera App Unavailable",
+                "Could not open your phone's camera app. Try picking a photo from Gallery instead."
+            )
         }
     }
 
@@ -208,11 +246,30 @@ fun ScanScreen(
         }
     }
 
+    // Auto-hide focus reticle & zoom indicator after brief feedback
+    LaunchedEffect(focusPoint) {
+        if (focusPoint != null) {
+            delay(900)
+            focusPoint = null
+        }
+    }
+    LaunchedEffect(zoomRatio) {
+        if (showZoomPill) {
+            delay(1100)
+            showZoomPill = false
+        }
+    }
+
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
 
-    LaunchedEffect(flashOn, cameraRef) {
-        cameraRef?.cameraControl?.enableTorch(flashOn)
+    // Keep ImageCapture flash mode and barcode torch in sync with user selection
+    LaunchedEffect(flashOption, imageCapture, mode, cameraRef, cameraHasFlash) {
+        imageCapture?.flashMode = flashOption.captureMode
+        if (cameraHasFlash) {
+            val enableTorch = mode == ScanMode.BARCODE && flashOption == FlashOption.ON
+            cameraRef?.cameraControl?.enableTorch(enableTorch)
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize().background(Color(0xFF06090F))) {
@@ -230,6 +287,7 @@ fun ScanScreen(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
                     },
+                    onOpenCameraApp = { launchSystemCamera() },
                     onOpenSettings = {
                         context.startActivity(
                             Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -243,7 +301,6 @@ fun ScanScreen(
             else -> {
                 val frozenPhoto = draftPhotoPath?.let { File(it) }?.takeIf { it.exists() }
                 if (isAnalyzing && frozenPhoto != null) {
-                    // Freeze on captured image immediately so user does NOT need to keep holding the camera still
                     AsyncImage(
                         model = frozenPhoto,
                         contentDescription = "Captured meal preview",
@@ -254,16 +311,43 @@ fun ScanScreen(
                 } else {
                     CameraPreviewPane(
                         mode = mode,
-                        useFrontCamera = useFrontCamera,
+                        selectedLens = selectedLens,
+                        bindNonce = cameraBindNonce,
                         isAnalyzing = isAnalyzing,
-                        onImageCaptureReady = { imageCapture = it },
-                        onCameraReady = { cameraRef = it },
+                        onLensesDiscovered = { lenses ->
+                            availableLenses = lenses
+                            if (selectedLens == null || lenses.none { it.id == selectedLens?.id }) {
+                                selectedLens = lenses.firstOrNull { it.kind == LensKind.MAIN }
+                                    ?: lenses.firstOrNull()
+                            }
+                        },
+                        onImageCaptureReady = { cap ->
+                            cap.flashMode = flashOption.captureMode
+                            imageCapture = cap
+                        },
+                        onCameraReady = { cam ->
+                            cameraRef = cam
+                            cameraHasFlash = cam.cameraInfo.hasFlashUnit()
+                        },
+                        onFocusTap = { offset -> focusPoint = offset },
+                        onZoomChanged = { ratio ->
+                            zoomRatio = ratio
+                            showZoomPill = true
+                        },
+                        onCameraError = onCameraError,
                         onBarcodeDetected = { code ->
                             if (!isAnalyzing && draftItems == null && error == null) {
                                 onBarcodeDetected(code)
                             }
                         }
                     )
+                }
+
+                if (showGrid && !isAnalyzing) {
+                    GridOverlay()
+                }
+                focusPoint?.let { pt ->
+                    FocusReticle(center = pt)
                 }
                 ViewfinderOverlay(mode = mode, isAnalyzing = isAnalyzing)
             }
@@ -275,7 +359,7 @@ fun ScanScreen(
                 .fillMaxWidth()
                 .statusBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -285,7 +369,7 @@ fun ScanScreen(
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.48f))
                 ) {
@@ -311,7 +395,7 @@ fun ScanScreen(
                                     mode = tab
                                     onDismissError()
                                 }
-                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                                .padding(horizontal = 13.dp, vertical = 7.dp)
                         ) {
                             Text(
                                 text = tab.label,
@@ -324,148 +408,237 @@ fun ScanScreen(
                 }
 
                 if (mode != ScanMode.MANUAL && hasCameraPermission) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         IconButton(
-                            onClick = {
-                                flashOn = false
-                                useFrontCamera = !useFrontCamera
-                            },
+                            onClick = { showGrid = !showGrid },
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.48f))
                         ) {
                             Icon(
-                                Icons.Rounded.Cameraswitch,
-                                contentDescription = "Switch camera",
-                                tint = Color.White
+                                if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
+                                contentDescription = "Toggle grid",
+                                tint = if (showGrid) Color.White else Color.White.copy(alpha = 0.65f),
+                                modifier = Modifier.size(19.dp)
                             )
                         }
-                        IconButton(
-                            onClick = { flashOn = !flashOn },
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.48f))
-                        ) {
-                            Icon(
-                                if (flashOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                contentDescription = "Toggle flash",
-                                tint = if (flashOn) Color.White else Color.White.copy(alpha = 0.6f)
-                            )
+                        if (cameraHasFlash) {
+                            IconButton(
+                                onClick = { flashOption = flashOption.next() },
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.48f))
+                            ) {
+                                Icon(
+                                    when (flashOption) {
+                                        FlashOption.OFF -> Icons.Rounded.FlashOff
+                                        FlashOption.AUTO -> Icons.Rounded.FlashAuto
+                                        FlashOption.ON -> Icons.Rounded.FlashOn
+                                    },
+                                    contentDescription = "Flash: ${flashOption.label}",
+                                    tint = if (flashOption == FlashOption.OFF) Color.White.copy(alpha = 0.65f) else Color.White,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         }
                     }
                 } else {
-                    Spacer(modifier = Modifier.size(44.dp))
+                    Spacer(modifier = Modifier.size(42.dp))
                 }
             }
-        }
 
-        // Bottom camera controls (Food & Barcode modes)
-        if (mode != ScanMode.MANUAL && hasCameraPermission) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 32.dp, vertical = 28.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+            // Live zoom ratio readout pill when pinching
+            AnimatedVisibility(
+                visible = showZoomPill && mode != ScanMode.MANUAL && !isAnalyzing,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.CenterHorizontally)
             ) {
-                IconButton(
-                    onClick = {
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
+                Box(
                     modifier = Modifier
-                        .size(54.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                        .background(Color.Black.copy(alpha = 0.6f))
+                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 5.dp)
                 ) {
-                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Pick from gallery", tint = Color.White)
-                }
-
-                if (mode == ScanMode.FOOD) {
-                    Box(
-                        modifier = Modifier
-                            .size(78.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.25f))
-                            .border(3.dp, Color.White, CircleShape)
-                            .clickable(enabled = !isAnalyzing) {
-                                val capture = imageCapture ?: return@clickable
-                                val tmpFile = File.createTempFile("capture_", ".jpg", context.cacheDir)
-                                val opts = ImageCapture.OutputFileOptions.Builder(tmpFile).build()
-                                capture.takePicture(
-                                    opts,
-                                    ContextCompat.getMainExecutor(context),
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(output: ImageCapture.OutputFileResults) {
-                                            onAnalyzeImageFile(tmpFile)
-                                        }
-
-                                        override fun onError(exception: ImageCaptureException) {
-                                            tmpFile.delete()
-                                        }
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isAnalyzing) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .size(62.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White)
-                            )
-                        }
-                    }
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(78.dp)
-                            .clip(CircleShape)
-                            .background(NutriEmerald.copy(alpha = 0.25f))
-                            .border(2.dp, NutriEmerald, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (isAnalyzing) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp))
-                        } else {
-                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
-                        }
-                    }
-                }
-
-                IconButton(
-                    onClick = { launchSystemCamera() },
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-                ) {
-                    Icon(
-                        Icons.Rounded.PhotoCamera,
-                        contentDescription = "Open device camera app",
-                        tint = Color.White
+                    Text(
+                        text = String.format(Locale.US, "%.1f×", zoomRatio),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
         }
 
-        // Apple-style monochrome Liquid Glass analyzing overlay with cycling status messages
+        // Bottom camera controls (lens switcher + Gallery | Shutter | Phone Camera App)
+        if (mode != ScanMode.MANUAL && hasCameraPermission) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp, vertical = 22.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Show lens switcher ONLY when device actually exposes 2+ lenses
+                if (availableLenses.size > 1 && !isAnalyzing) {
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.52f))
+                            .border(1.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        availableLenses.forEach { lens ->
+                            val isSelected = selectedLens?.id == lens.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) Color.White else Color.Transparent)
+                                    .clickable {
+                                        selectedLens = lens
+                                        zoomRatio = 1f
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = lens.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) Color(0xFF09090B) else Color.White,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            galleryLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Pick from gallery", tint = Color.White)
+                    }
+
+                    if (mode == ScanMode.FOOD) {
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.25f))
+                                .border(3.dp, Color.White, CircleShape)
+                                .clickable(enabled = !isAnalyzing) {
+                                    val capture = imageCapture
+                                    if (capture == null) {
+                                        onCameraError(
+                                            "Camera Not Ready",
+                                            "Please wait a moment for the camera to finish starting, or open your phone camera app."
+                                        )
+                                        return@clickable
+                                    }
+                                    val tmpFile = runCatching {
+                                        File.createTempFile("capture_", ".jpg", context.cacheDir)
+                                    }.getOrElse {
+                                        onCameraError(
+                                            "Storage Error",
+                                            "Could not create a temporary file for the photo. Check available device storage."
+                                        )
+                                        return@clickable
+                                    }
+                                    val opts = ImageCapture.OutputFileOptions.Builder(tmpFile).build()
+                                    capture.flashMode = flashOption.captureMode
+                                    capture.takePicture(
+                                        opts,
+                                        ContextCompat.getMainExecutor(context),
+                                        object : ImageCapture.OnImageSavedCallback {
+                                            override fun onImageSaved(output: ImageCapture.OutputFileResults) {
+                                                onAnalyzeImageFile(tmpFile)
+                                            }
+
+                                            override fun onError(exception: ImageCaptureException) {
+                                                tmpFile.delete()
+                                                val msg = when (exception.imageCaptureError) {
+                                                    ImageCapture.ERROR_CAMERA_CLOSED -> "The camera was closed or is in use by another app."
+                                                    ImageCapture.ERROR_FILE_IO -> "Could not save the captured photo. Check available storage."
+                                                    else -> "Capture failed. Hold steady and try again, or use your phone camera app."
+                                                }
+                                                onCameraError("Capture Failed", msg)
+                                            }
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isAnalyzing) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp), strokeWidth = 3.dp)
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(62.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                )
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(78.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.2f))
+                                .border(2.dp, Color.White, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isAnalyzing) {
+                                CircularProgressIndicator(color = Color.White, modifier = Modifier.size(30.dp))
+                            } else {
+                                Icon(Icons.Rounded.QrCodeScanner, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = { launchSystemCamera() },
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Rounded.PhotoCamera,
+                            contentDescription = "Open phone camera app",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+        }
+
         if (isAnalyzing) {
             AnalyzingLiquidOverlay(isBarcode = mode == ScanMode.BARCODE)
         }
 
-        // Busy / quota popup suggesting the user's own free Gemini API key,
-        // or compact monochrome error card for other scan errors.
+        // Busy / quota popup suggesting user's own free Gemini API key,
+        // or monochrome error card for camera / OOM / barcode / offline errors.
         error?.let { scanError ->
             if (scanError.suggestOwnApiKey) {
                 val popupTitle = when (scanError) {
@@ -483,27 +656,11 @@ fun ScanScreen(
                     containerColor = Color(0xFF111113),
                     titleContentColor = Color.White,
                     textContentColor = Color(0xFFD4D4D8),
-                    icon = {
-                        Icon(
-                            Icons.Rounded.ErrorOutline,
-                            contentDescription = null,
-                            tint = Color.White
-                        )
-                    },
-                    title = {
-                        Text(
-                            text = popupTitle,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                    },
+                    icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color.White) },
+                    title = { Text(popupTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
                     text = {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                text = popupBody,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color(0xFFD4D4D8)
-                            )
+                            Text(popupBody, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD4D4D8))
                             TextButton(
                                 onClick = {
                                     onDismissError()
@@ -560,16 +717,39 @@ fun ScanScreen(
                                 Text(scanError.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
                             }
                             Text(scanError.message, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD4D4D8))
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                GlassButton(
-                                    onClick = {
-                                        onDismissError()
-                                        mode = ScanMode.MANUAL
-                                    },
-                                    contentPadding = PaddingValues(vertical = 10.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Add Manually", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (scanError is ScanError.CameraError) {
+                                    GlassButton(
+                                        onClick = {
+                                            onDismissError()
+                                            cameraBindNonce++
+                                        },
+                                        contentPadding = PaddingValues(vertical = 10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Retry", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                    GlassButton(
+                                        onClick = {
+                                            onDismissError()
+                                            launchSystemCamera()
+                                        },
+                                        contentPadding = PaddingValues(vertical = 10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Camera App", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                } else {
+                                    GlassButton(
+                                        onClick = {
+                                            onDismissError()
+                                            mode = ScanMode.MANUAL
+                                        },
+                                        contentPadding = PaddingValues(vertical = 10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("Add Manually", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                    }
                                 }
                                 GlassButton(
                                     onClick = onDismissError,
@@ -587,7 +767,6 @@ fun ScanScreen(
         }
     }
 
-    // Editable Result Bottom Sheet
     if (draftItems != null) {
         ScanResultSheet(
             items = draftItems,
@@ -614,98 +793,52 @@ private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
         if (isBarcode) {
             listOf("Scanning barcode…", "Looking up product…")
         } else {
-            listOf(
-                "Analyzing photo…",
-                "Identifying foods…",
-                "Estimating portions…",
-                "Calculating macros…"
-            )
+            listOf("Examining plate…", "Identifying dishes…", "Estimating portions…", "Calculating macros…")
         }
     }
-    var stageIndex by remember(isBarcode) { mutableStateOf(0) }
-    LaunchedEffect(isBarcode) {
+    var stageIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(stages) {
         while (true) {
-            kotlinx.coroutines.delay(1900)
+            delay(1700)
             stageIndex = (stageIndex + 1) % stages.size
         }
     }
 
-    val transition = rememberInfiniteTransition(label = "analyzing_pulse")
-    val pulse by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "pulse_ring"
+    val pulse = rememberInfiniteTransition(label = "analyzing_pulse")
+    val ringScale by pulse.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.25f,
+        animationSpec = infiniteRepeatable(animation = tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "ring_scale"
     )
-    val sweepY by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "sweep_y"
+    val ringAlpha by pulse.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(animation = tween(1200, easing = LinearEasing), repeatMode = RepeatMode.Restart),
+        label = "ring_alpha"
     )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Subtle sweeping luminous light beam across the frozen photo
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val y = size.height * (0.18f + 0.64f * sweepY)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.0f to Color.Transparent,
-                        0.45f to Color.White.copy(alpha = 0.08f),
-                        0.50f to Color.White.copy(alpha = 0.24f),
-                        0.55f to Color.White.copy(alpha = 0.08f),
-                        1.0f to Color.Transparent
-                    ),
-                    startY = y - 80f,
-                    endY = y + 80f
-                )
-            )
-        }
-
-        // Centered monochrome Liquid Glass capsule with pulsing concentric ring
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
-                .align(Alignment.Center)
-                .clip(RoundedCornerShape(32.dp))
-                .background(Color.Black.copy(alpha = 0.62f))
-                .border(
-                    width = 1.dp,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.65f),
-                            Color.White.copy(alpha = 0.14f),
-                            Color.White.copy(alpha = 0.40f)
-                        )
-                    ),
-                    shape = RoundedCornerShape(32.dp)
-                )
-                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .clip(RoundedCornerShape(28.dp))
+                .background(Color(0xD909090B))
+                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(28.dp))
+                .padding(horizontal = 24.dp, vertical = 18.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         drawCircle(
-                            color = Color.White.copy(alpha = (1f - pulse) * 0.55f),
-                            radius = size.minDimension * (0.28f + 0.26f * pulse),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                            color = Color.White.copy(alpha = ringAlpha),
+                            radius = size.minDimension * 0.42f * ringScale,
+                            style = Stroke(width = 1.5.dp.toPx())
                         )
                     }
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.18f),
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.2.dp
-                    )
+                    CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(22.dp))
                 }
                 Column {
                     Text(
@@ -728,10 +861,15 @@ private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
 @Composable
 private fun CameraPreviewPane(
     mode: ScanMode,
-    useFrontCamera: Boolean,
+    selectedLens: CameraLensOption?,
+    bindNonce: Int,
     isAnalyzing: Boolean,
+    onLensesDiscovered: (List<CameraLensOption>) -> Unit,
     onImageCaptureReady: (ImageCapture) -> Unit,
     onCameraReady: (Camera) -> Unit,
+    onFocusTap: (Offset) -> Unit,
+    onZoomChanged: (Float) -> Unit,
+    onCameraError: (String, String) -> Unit,
     onBarcodeDetected: (String) -> Unit
 ) {
     val context = LocalContext.current
@@ -740,6 +878,24 @@ private fun CameraPreviewPane(
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
     val busy = remember { AtomicBoolean(false) }
+    var activeCamera by remember { mutableStateOf<Camera?>(null) }
+
+    val scaleDetector = remember(context) {
+        ScaleGestureDetector(
+            context,
+            object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                override fun onScale(detector: ScaleGestureDetector): Boolean {
+                    val cam = activeCamera ?: return false
+                    val state = cam.cameraInfo.zoomState.value ?: return false
+                    val next = (state.zoomRatio * detector.scaleFactor)
+                        .coerceIn(state.minZoomRatio, state.maxZoomRatio)
+                    cam.cameraControl.setZoomRatio(next)
+                    onZoomChanged(next)
+                    return true
+                }
+            }
+        )
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -748,21 +904,45 @@ private fun CameraPreviewPane(
         }
     }
 
-    LaunchedEffect(mode, useFrontCamera, lifecycleOwner) {
+    LaunchedEffect(mode, selectedLens?.id, bindNonce, lifecycleOwner) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
-            val provider = providerFuture.get()
-            val resolutionSelector = ResolutionSelector.Builder()
+            val provider = runCatching { providerFuture.get() }.getOrElse {
+                onCameraError(
+                    "Camera Unavailable",
+                    "Could not start the camera service. Please close other camera apps and retry."
+                )
+                return@addListener
+            }
+
+            val lenses = discoverCameraLenses(provider)
+            onLensesDiscovered(lenses)
+            val chosen = selectedLens ?: lenses.firstOrNull { it.kind == LensKind.MAIN } ?: lenses.firstOrNull()
+            if (chosen == null) {
+                onCameraError(
+                    "No Camera Found",
+                    "This device didn't report a usable camera. You can still upload from Gallery or add food manually."
+                )
+                return@addListener
+            }
+
+            // Let CameraX pick the best available resolution supported by this device (no hardcoded MP/size).
+            val previewSelector = ResolutionSelector.Builder()
                 .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
                 .build()
+            val captureSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
+                .build()
+
             val preview = Preview.Builder()
-                .setResolutionSelector(resolutionSelector)
+                .setResolutionSelector(previewSelector)
                 .build().also {
                     it.surfaceProvider = previewView.surfaceProvider
                 }
             val capture = ImageCapture.Builder()
                 .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
-                .setResolutionSelector(resolutionSelector)
+                .setResolutionSelector(captureSelector)
                 .build()
             onImageCaptureReady(capture)
 
@@ -784,9 +964,7 @@ private fun CameraPreviewPane(
                                 scanner.process(input)
                                     .addOnSuccessListener { barcodes ->
                                         val code = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }?.rawValue
-                                        if (code != null) {
-                                            onBarcodeDetected(code)
-                                        }
+                                        if (code != null) onBarcodeDetected(code)
                                     }
                                     .addOnCompleteListener {
                                         busy.set(false)
@@ -799,27 +977,97 @@ private fun CameraPreviewPane(
                     }
             } else null
 
-            val selector = if (useFrontCamera) {
-                CameraSelector.DEFAULT_FRONT_CAMERA
-            } else {
-                CameraSelector.DEFAULT_BACK_CAMERA
-            }
             val camera = runCatching {
                 provider.unbindAll()
                 if (analysis != null) {
-                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
+                    provider.bindToLifecycle(lifecycleOwner, chosen.selector, preview, capture, analysis)
                 } else {
-                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
+                    provider.bindToLifecycle(lifecycleOwner, chosen.selector, preview, capture)
                 }
-            }.getOrNull()
-            if (camera != null) onCameraReady(camera)
+            }.getOrElse {
+                onCameraError(
+                    "Camera Busy",
+                    "The camera could not be opened — another app may be using it. Close it and tap Retry."
+                )
+                return@addListener
+            }
+
+            activeCamera = camera
+            onCameraReady(camera)
+
+            camera.cameraInfo.cameraState.observe(lifecycleOwner) { state ->
+                state.error?.let { err ->
+                    val (title, msg) = when (err.code) {
+                        CameraState.ERROR_CAMERA_IN_USE -> "Camera In Use" to "Another app is currently using the camera. Close it and tap Retry."
+                        CameraState.ERROR_MAX_CAMERAS_IN_USE -> "Camera Busy" to "Too many cameras are active right now. Close other apps and try again."
+                        CameraState.ERROR_CAMERA_DISABLED -> "Camera Disabled" to "Camera access is disabled by a device policy or switch."
+                        CameraState.ERROR_DO_NOT_DISTURB_MODE_ENABLED -> "Camera Blocked" to "Do Not Disturb mode blocked camera access. Turn it off or use Gallery."
+                        CameraState.ERROR_STREAM_CONFIG -> "Camera Error" to "Could not configure this lens. Try switching lenses or using your phone camera app."
+                        else -> "Camera Error" to "Something went wrong with the camera. Tap Retry or open your phone camera app."
+                    }
+                    onCameraError(title, msg)
+                }
+            }
         }, ContextCompat.getMainExecutor(context))
     }
 
-    AndroidView(
-        factory = { previewView },
-        modifier = Modifier.fillMaxSize()
-    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(activeCamera) {
+                detectTapGestures { offset ->
+                    val cam = activeCamera ?: return@detectTapGestures
+                    val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
+                    val action = FocusMeteringAction.Builder(point)
+                        .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                        .build()
+                    cam.cameraControl.startFocusAndMetering(action)
+                    onFocusTap(offset)
+                }
+            }
+    ) {
+        AndroidView(
+            factory = {
+                previewView.apply {
+                    setOnTouchListener { _, event ->
+                        scaleDetector.onTouchEvent(event)
+                        false
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+    }
+}
+
+@Composable
+private fun GridOverlay() {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val c = Color.White.copy(alpha = 0.28f)
+        val w = 0.8.dp.toPx()
+        drawLine(c, Offset(size.width / 3f, 0f), Offset(size.width / 3f, size.height), strokeWidth = w)
+        drawLine(c, Offset(size.width * 2f / 3f, 0f), Offset(size.width * 2f / 3f, size.height), strokeWidth = w)
+        drawLine(c, Offset(0f, size.height / 3f), Offset(size.width, size.height / 3f), strokeWidth = w)
+        drawLine(c, Offset(0f, size.height * 2f / 3f), Offset(size.width, size.height * 2f / 3f), strokeWidth = w)
+    }
+}
+
+@Composable
+private fun FocusReticle(center: Offset) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val r = 28.dp.toPx()
+        drawCircle(
+            color = Color.White.copy(alpha = 0.9f),
+            radius = r,
+            center = center,
+            style = Stroke(width = 1.6.dp.toPx())
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.6f),
+            radius = 3.dp.toPx(),
+            center = center
+        )
+    }
 }
 
 @Composable
@@ -832,53 +1080,40 @@ private fun ViewfinderOverlay(mode: ScanMode, isAnalyzing: Boolean) {
             animation = tween(durationMillis = 1900, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "line_y"
+        label = "scan_y"
     )
 
-    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val boxWidth = if (mode == ScanMode.BARCODE) 290.dp else 270.dp
-        val boxHeight = if (mode == ScanMode.BARCODE) 170.dp else 270.dp
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val frameSize = size.minDimension * if (mode == ScanMode.BARCODE) 0.72f else 0.78f
+        val left = (size.width - frameSize) / 2f
+        val top = (size.height - frameSize) / 2f
+        val right = left + frameSize
+        val bottom = top + frameSize
+        val corner = 34.dp.toPx()
+        val stroke = 3.5.dp.toPx()
+        val bracketColor = Color.White.copy(alpha = 0.92f)
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Canvas(modifier = Modifier.size(width = boxWidth, height = boxHeight)) {
-                val w = size.width
-                val h = size.height
-                val len = 34.dp.toPx()
-                val stroke = 4.dp.toPx()
-                val color = Color.White.copy(alpha = 0.92f)
+        drawLine(bracketColor, Offset(left, top + corner), Offset(left, top), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(left, top), Offset(left + corner, top), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(right - corner, top), Offset(right, top), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(right, top), Offset(right, top + corner), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(left, bottom - corner), Offset(left, bottom), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(left, bottom), Offset(left + corner, bottom), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(right - corner, bottom), Offset(right, bottom), stroke, StrokeCap.Round)
+        drawLine(bracketColor, Offset(right, bottom), Offset(right, bottom - corner), stroke, StrokeCap.Round)
 
-                // Top-left
-                drawLine(color, Offset(0f, 0f), Offset(len, 0f), stroke, StrokeCap.Round)
-                drawLine(color, Offset(0f, 0f), Offset(0f, len), stroke, StrokeCap.Round)
-                // Top-right
-                drawLine(color, Offset(w, 0f), Offset(w - len, 0f), stroke, StrokeCap.Round)
-                drawLine(color, Offset(w, 0f), Offset(w, len), stroke, StrokeCap.Round)
-                // Bottom-left
-                drawLine(color, Offset(0f, h), Offset(len, h), stroke, StrokeCap.Round)
-                drawLine(color, Offset(0f, h), Offset(0f, h - len), stroke, StrokeCap.Round)
-                // Bottom-right
-                drawLine(color, Offset(w, h), Offset(w - len, h), stroke, StrokeCap.Round)
-                drawLine(color, Offset(w, h), Offset(w, h - len), stroke, StrokeCap.Round)
-
-                if (isAnalyzing || mode == ScanMode.BARCODE) {
-                    val y = h * lineFraction
-                    drawLine(
-                        brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White, Color.White.copy(alpha = 0.8f), Color.Transparent)),
-                        start = Offset(8f, y),
-                        end = Offset(w - 8f, y),
-                        strokeWidth = 3.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
-            }
-            Text(
-                text = if (mode == ScanMode.BARCODE) "Align product barcode inside frame"
-                else "Center your plate inside the frame",
-                color = Color.White.copy(alpha = 0.9f),
-                style = MaterialTheme.typography.labelLarge
+        if (isAnalyzing || mode == ScanMode.BARCODE) {
+            val y = top + frameSize * lineFraction
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.9f), Color.Transparent),
+                    startX = left,
+                    endX = right
+                ),
+                start = Offset(left + 8.dp.toPx(), y),
+                end = Offset(right - 8.dp.toPx(), y),
+                strokeWidth = 3.dp.toPx(),
+                cap = StrokeCap.Round
             )
         }
     }
@@ -887,47 +1122,46 @@ private fun ViewfinderOverlay(mode: ScanMode, isAnalyzing: Boolean) {
 @Composable
 private fun CameraPermissionDeniedPane(
     onOpenGallery: () -> Unit,
+    onOpenCameraApp: () -> Unit,
     onOpenSettings: () -> Unit,
     onRequestAgain: () -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically)
+            .background(Color(0xFF09090B))
+            .padding(28.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NutriEmerald, modifier = Modifier.size(64.dp))
-        Text(
-            "Camera Permission Needed",
-            style = MaterialTheme.typography.headlineMedium,
-            color = Color.White,
-            textAlign = TextAlign.Center
-        )
-        Text(
-            "Allow camera access to scan meals and barcodes, or pick a photo directly from your gallery.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = Color(0xFFCBD5E1),
-            textAlign = TextAlign.Center
-        )
-        GlassButton(
-            onClick = onOpenGallery,
-            tintColor = NutriEmerald.copy(alpha = 0.8f),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, tint = Color.White)
-            Spacer(modifier = Modifier.size(8.dp))
-            Text("Choose from Gallery", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        GlassCard(tintColor = Color(0xCC18181B), modifier = Modifier.fillMaxWidth()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = Color.White, modifier = Modifier.size(44.dp))
+                Text("Camera Access Needed", style = MaterialTheme.typography.headlineMedium, color = Color.White, textAlign = TextAlign.Center)
+                Text(
+                    "Allow camera access to scan meals live, or pick a photo from your Gallery or phone Camera app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFFD4D4D8),
+                    textAlign = TextAlign.Center
+                )
+                GlassButton(onClick = onOpenGallery, tintColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+                    Text("Pick from Gallery", color = Color(0xFF09090B), style = MaterialTheme.typography.labelLarge)
+                }
+                GlassButton(onClick = onOpenCameraApp, modifier = Modifier.fillMaxWidth()) {
+                    Text("Open Phone Camera App", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    GlassButton(onClick = onRequestAgain, modifier = Modifier.weight(1f)) {
+                        Text("Allow", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                    GlassButton(onClick = onOpenSettings, modifier = Modifier.weight(1f)) {
+                        Text("Settings", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
         }
-        GlassButton(onClick = onRequestAgain, modifier = Modifier.fillMaxWidth()) {
-            Text("Allow Camera", color = Color.White, style = MaterialTheme.typography.labelLarge)
-        }
-        Text(
-            "Open App Settings",
-            color = NutriTeal,
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier.clickable(onClick = onOpenSettings).padding(8.dp)
-        )
     }
 }
 
@@ -938,112 +1172,104 @@ private fun ManualFoodPickerPane(
 ) {
     val colors = LocalNutriColors.current
     var query by remember { mutableStateOf("") }
-    val results = remember(query) { CommonFoodsDatabase.search(query) }
-
     var customName by remember { mutableStateOf("") }
-    var customGrams by remember { mutableStateOf("100") }
-    var customKcal by remember { mutableStateOf("150") }
+    var customKcal by remember { mutableStateOf("") }
+
+    val filtered = remember(query) { CommonFoodsDatabase.search(query) }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color(0xFF09090B))
             .statusBarsPadding()
-            .padding(top = 68.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+            .padding(top = 74.dp),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 36.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Search Indian & international foods…") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.textTertiary) },
+                placeholder = { Text("Search Indian & global foods…") },
                 singleLine = true,
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = Color.White,
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f),
                     focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedBorderColor = NutriEmerald,
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
+                    unfocusedTextColor = Color.White
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
         }
 
-        // Quick custom entry card
         item {
-            GlassCard(
-                hazeState = hazeState,
-                tintColor = Color.White.copy(alpha = 0.12f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            GlassCard(hazeState = hazeState, tintColor = Color(0x8818181B), modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Custom Quick Add", style = MaterialTheme.typography.titleMedium, color = Color.White)
-                    OutlinedTextField(
-                        value = customName,
-                        onValueChange = { customName = it },
-                        label = { Text("Food name") },
-                        singleLine = true,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Color.White,
-                            unfocusedTextColor = Color.White
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
-                            value = customGrams,
-                            onValueChange = { customGrams = it.filter(Char::isDigit) },
-                            label = { Text("Grams") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            value = customName,
+                            onValueChange = { customName = it },
+                            label = { Text("Food name") },
+                            singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color.White,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(1.4f)
                         )
                         OutlinedTextField(
                             value = customKcal,
-                            onValueChange = { customKcal = it.filter { c -> c.isDigit() || c == '.' } },
-                            label = { Text("kcal/100g") },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            onValueChange = { customKcal = it.filter { ch -> ch.isDigit() } },
+                            label = { Text("kcal") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
-                                unfocusedTextColor = Color.White
+                                unfocusedTextColor = Color.White,
+                                focusedBorderColor = Color.White,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.25f)
                             ),
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.8f)
                         )
                     }
                     GlassButton(
                         onClick = {
-                            if (customName.isNotBlank()) {
+                            val kcal = customKcal.toDoubleOrNull() ?: 0.0
+                            if (customName.isNotBlank() && kcal > 0) {
                                 onPick(
                                     DraftFoodItem(
                                         localId = UUID.randomUUID().toString(),
                                         name = customName.trim(),
-                                        baseGrams = customGrams.toDoubleOrNull()?.coerceAtLeast(1.0) ?: 100.0,
-                                        kcalPer100g = customKcal.toDoubleOrNull() ?: 0.0,
+                                        baseGrams = 100.0,
+                                        kcalPer100g = kcal,
                                         proteinPer100g = 0.0,
                                         carbsPer100g = 0.0,
                                         fatPer100g = 0.0,
                                         fiberPer100g = 0.0,
                                         confidence = 1.0,
-                                        notes = "Custom manual entry"
+                                        notes = "Custom entry"
                                     )
                                 )
                             }
                         },
-                        tintColor = NutriEmerald.copy(alpha = 0.8f),
+                        tintColor = Color.White,
                         contentPadding = PaddingValues(vertical = 10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Configure & Add", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFF09090B), modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text("Add Custom Item", color = Color(0xFF09090B), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
         }
 
-        items(results, key = { it.name }) { food: CommonFood ->
+        items(filtered, key = { it.name }) { food: CommonFood ->
             val servingKcal = (food.kcalPer100g * food.defaultServingG / 100.0).roundToInt()
             Row(
                 modifier = Modifier
@@ -1079,8 +1305,8 @@ private fun ManualFoodPickerPane(
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("$servingKcal kcal", style = MaterialTheme.typography.labelLarge, color = NutriEmerald)
-                    Icon(Icons.Rounded.Add, contentDescription = "Add", tint = NutriEmerald)
+                    Text("$servingKcal kcal", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Icon(Icons.Rounded.Add, contentDescription = "Add", tint = Color.White)
                 }
             }
         }

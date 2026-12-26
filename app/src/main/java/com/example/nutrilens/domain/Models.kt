@@ -131,6 +131,14 @@ sealed class ScanError(val title: String, val message: String) {
         title = "Product Not Found",
         message = "Barcode $barcode isn't in Open Food Facts yet. You can add it manually."
     )
+    data object OutOfMemory : ScanError(
+        title = "Image Too Large",
+        message = "Not enough memory to process this photo. Switch Photo quality to Fast in Profile or pick a smaller image."
+    )
+    data class CameraError(val errorTitle: String, val errorMessage: String) : ScanError(
+        title = errorTitle,
+        message = errorMessage
+    )
     data class ApiError(val code: Int, val detail: String) : ScanError(
         title = "API Error ($code)",
         message = detail.ifBlank { "An unexpected error occurred while calling the service." }

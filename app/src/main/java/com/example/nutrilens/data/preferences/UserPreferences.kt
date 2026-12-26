@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.nutrilens.core.Constants
+import com.example.nutrilens.core.PhotoQuality
 import com.example.nutrilens.core.WeightUnit
 import com.example.nutrilens.ui.theme.AppearanceConfig
 import com.example.nutrilens.ui.theme.GlassPreset
@@ -55,6 +56,7 @@ class UserPreferences(private val context: Context) {
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
         val SELECTED_GEMINI_MODEL = stringPreferencesKey("selected_gemini_model")
+        val PHOTO_QUALITY = stringPreferencesKey("photo_quality")
         val EXERCISE_KCAL_MAP_JSON = stringPreferencesKey("exercise_kcal_map_json")
         val FAVORITE_MEALS_JSON = stringPreferencesKey("favorite_meals_json")
         val WEATHER_CITY = stringPreferencesKey("weather_city")
@@ -110,6 +112,12 @@ class UserPreferences(private val context: Context) {
             } else {
                 saved
             }
+        }
+
+    val photoQuality: Flow<PhotoQuality> = context.dataStore.data
+        .map { prefs ->
+            runCatching { PhotoQuality.valueOf(prefs[Keys.PHOTO_QUALITY] ?: PhotoQuality.FAST.name) }
+                .getOrDefault(PhotoQuality.FAST)
         }
 
     val exerciseKcalByDate: Flow<Map<String, Int>> = context.dataStore.data
@@ -208,6 +216,10 @@ class UserPreferences(private val context: Context) {
         context.dataStore.edit {
             it[Keys.SELECTED_GEMINI_MODEL] = model.trim().ifBlank { Constants.GEMINI_MODEL }
         }
+    }
+
+    suspend fun setPhotoQuality(quality: PhotoQuality) {
+        context.dataStore.edit { it[Keys.PHOTO_QUALITY] = quality.name }
     }
 
     suspend fun addExerciseCalories(dateIso: String, deltaKcal: Int) {

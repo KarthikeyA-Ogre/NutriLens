@@ -105,6 +105,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val weightUnit by vm.weightUnit.collectAsStateWithLifecycle()
     val customGeminiApiKey by vm.customGeminiApiKey.collectAsStateWithLifecycle()
     val selectedGeminiModel by vm.selectedGeminiModel.collectAsStateWithLifecycle()
+    val photoQuality by vm.photoQuality.collectAsStateWithLifecycle()
     val exerciseMap by vm.exerciseKcalByDate.collectAsStateWithLifecycle()
     val favoriteMeals by vm.favoriteMeals.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
@@ -308,6 +309,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     weightUnit = weightUnit,
                     customGeminiApiKey = customGeminiApiKey,
                     selectedGeminiModel = selectedGeminiModel,
+                    photoQuality = photoQuality,
                     signedInEmail = currentUser?.email,
                     isSyncingCloud = isSyncingCloud,
                     syncMessage = syncMessage,
@@ -335,6 +337,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onUnitChange = vm::setWeightUnit,
                     onSaveCustomApiKey = vm::setCustomGeminiApiKey,
                     onSelectGeminiModel = vm::setSelectedGeminiModel,
+                    onPhotoQualityChange = vm::setPhotoQuality,
                     onTestGemini = vm::testGeminiConnection,
                     onExportCsv = {
                         val csv = vm.buildDiaryCsv()
@@ -398,7 +401,8 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                         }
                     },
                     onDismissSheet = vm::dismissScanSheet,
-                    onDismissError = vm::dismissScanError
+                    onDismissError = vm::dismissScanError,
+                    onCameraError = vm::reportScanCameraError
                 )
             }
         }

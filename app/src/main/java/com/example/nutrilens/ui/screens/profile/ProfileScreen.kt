@@ -100,6 +100,8 @@ fun ProfileScreen(
     onSpringFeelChange: (SpringFeel) -> Unit,
     onAnimateBgChange: (Boolean) -> Unit,
     onSpecularRimChange: (Boolean) -> Unit,
+    onSoundFeedbackChange: (Boolean) -> Unit,
+    onHapticFeedbackChange: (Boolean) -> Unit,
     onResetAppearance: () -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
@@ -275,7 +277,7 @@ fun ProfileScreen(
         item {
             GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text("Appearance & Glass Studio", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text("Appearance", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
 
                     Text("Theme", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -440,6 +442,45 @@ fun ProfileScreen(
                         }
                     }
 
+                    // Sound & Haptic feedback toggles
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Sound Feedback", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text("Soft click when scrubbing tabs", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                        }
+                        Switch(
+                            checked = appearance.soundFeedback,
+                            onCheckedChange = onSoundFeedbackChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Haptic Feedback", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text("Subtle vibration on tab changes", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                        }
+                        Switch(
+                            checked = appearance.hapticFeedback,
+                            onCheckedChange = onHapticFeedbackChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+
                     // Quick 1-tap Reset to Default
                     GlassButton(
                         onClick = onResetAppearance,
@@ -447,7 +488,7 @@ fun ProfileScreen(
                         contentPadding = PaddingValues(vertical = 10.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Reset to Default Look", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                        Text("Reset Defaults", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                     }
                 }
             }
@@ -460,9 +501,9 @@ fun ProfileScreen(
                     Text("Gemini AI Connection", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                     Text(
                         text = if (customGeminiApiKey.isNotBlank()) {
-                            "Active key: Your custom key (stored locally on this device)"
+                            "Using your personal API key."
                         } else {
-                            "Active key: Built-in app key • Paste your own key below to use your own quota."
+                            "Using the default key. Add your own below."
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
@@ -685,7 +726,7 @@ fun ProfileScreen(
                 hazeState = hazeState,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Replay Onboarding & Setup Guide", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                Text("Setup Guide", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
             }
         }
 

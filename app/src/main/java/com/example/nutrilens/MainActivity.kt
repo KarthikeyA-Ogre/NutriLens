@@ -303,6 +303,8 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onSpringFeelChange = vm::setSpringFeel,
                     onAnimateBgChange = vm::setAnimateBackground,
                     onSpecularRimChange = vm::setShowSpecularRim,
+                    onSoundFeedbackChange = vm::setSoundFeedback,
+                    onHapticFeedbackChange = vm::setHapticFeedback,
                     onResetAppearance = vm::resetAppearanceDefaults,
                     onUnitChange = vm::setWeightUnit,
                     onSaveCustomApiKey = vm::setCustomGeminiApiKey,

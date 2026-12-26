@@ -51,6 +51,8 @@ class UserPreferences(private val context: Context) {
         val SPRING_FEEL = stringPreferencesKey("spring_feel")
         val ANIMATE_BACKGROUND = booleanPreferencesKey("animate_background")
         val SHOW_SPECULAR_RIM = booleanPreferencesKey("show_specular_rim")
+        val SOUND_FEEDBACK = booleanPreferencesKey("sound_feedback")
+        val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
         val SELECTED_GEMINI_MODEL = stringPreferencesKey("selected_gemini_model")
         val EXERCISE_KCAL_MAP_JSON = stringPreferencesKey("exercise_kcal_map_json")
@@ -84,7 +86,9 @@ class UserPreferences(private val context: Context) {
                 gradientIntensity = (prefs[Keys.GRADIENT_INTENSITY] ?: 0.95f).coerceIn(0f, 1.0f),
                 springFeel = springFeel,
                 animateBackground = prefs[Keys.ANIMATE_BACKGROUND] ?: true,
-                showSpecularRim = prefs[Keys.SHOW_SPECULAR_RIM] ?: true
+                showSpecularRim = prefs[Keys.SHOW_SPECULAR_RIM] ?: true,
+                soundFeedback = prefs[Keys.SOUND_FEEDBACK] ?: true,
+                hapticFeedback = prefs[Keys.HAPTIC_FEEDBACK] ?: true
             )
         }
 
@@ -141,6 +145,14 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setShowSpecularRim(enabled: Boolean) {
         context.dataStore.edit { it[Keys.SHOW_SPECULAR_RIM] = enabled }
+    }
+
+    suspend fun setSoundFeedback(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SOUND_FEEDBACK] = enabled }
+    }
+
+    suspend fun setHapticFeedback(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HAPTIC_FEEDBACK] = enabled }
     }
 
     suspend fun setBlurRadiusDp(radius: Float) {

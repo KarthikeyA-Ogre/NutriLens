@@ -88,25 +88,25 @@ fun OnboardingScreen(
         listOf(
             OnboardingSlide(
                 title = "Snap Any Meal",
-                subtitle = "Point at Indian or international dishes, tap once, and relax — the photo freezes instantly while AI breaks down every item.",
+                subtitle = "Take one photo of any plate. We identify each dish and estimate calories and macros.",
                 icon = Icons.Rounded.CameraAlt,
                 accent = Color.White
             ),
             OnboardingSlide(
-                title = "Tune & Track Offline",
-                subtitle = "Slide portions from 0.5x to 3x live. Manual food search, Quick Add, water, exercise net kcal, and charts all work offline.",
+                title = "Adjust & Track Offline",
+                subtitle = "Change portions with a slider. Search foods, log water, and track progress even without internet.",
                 icon = Icons.Rounded.Tune,
                 accent = Color(0xFFD4D4D8)
             ),
             OnboardingSlide(
-                title = "Liquid Glass & Cloud Sync",
-                subtitle = "Hold & drag the bottom pill to scrub tabs. Sign in with your email to back up & restore your profile and logs on any device.",
+                title = "Sync Across Devices",
+                subtitle = "Sign in with your email to back up your profile, meals, and weight history automatically.",
                 icon = Icons.Rounded.AutoAwesome,
                 accent = Color(0xFFE4E4E7)
             ),
             OnboardingSlide(
-                title = "Use Your Own API Key",
-                subtitle = "1. Visit aistudio.google.com/apikey\n2. Sign in & tap Create API key\n3. Copy your free key\n4. Paste it in Profile → Gemini AI Connection",
+                title = "Add Your API Key",
+                subtitle = "1. Open aistudio.google.com/apikey\n2. Sign in and tap Create API key\n3. Copy the key\n4. Paste it in Profile > Gemini AI",
                 icon = Icons.Rounded.Key,
                 accent = Color.White
             )

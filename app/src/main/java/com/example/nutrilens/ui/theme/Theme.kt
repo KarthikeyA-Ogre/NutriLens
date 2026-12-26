@@ -42,7 +42,9 @@ data class AppearanceConfig(
     val gradientIntensity: Float = 0.95f,
     val springFeel: SpringFeel = SpringFeel.BALANCED,
     val animateBackground: Boolean = true,
-    val showSpecularRim: Boolean = true
+    val showSpecularRim: Boolean = true,
+    val soundFeedback: Boolean = true,
+    val hapticFeedback: Boolean = true
 )
 
 val LocalAppearanceConfig = staticCompositionLocalOf { AppearanceConfig() }

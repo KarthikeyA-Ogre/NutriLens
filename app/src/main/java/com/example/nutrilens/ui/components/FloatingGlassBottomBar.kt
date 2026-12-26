@@ -46,10 +46,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import android.view.SoundEffectConstants
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -89,6 +91,7 @@ fun FloatingGlassBottomBar(
     val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
     val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val density = LocalDensity.current
 
     val activeIndex = barTabs.indexOf(currentRoute).takeIf { it >= 0 } ?: 0
@@ -141,12 +144,20 @@ fun FloatingGlassBottomBar(
                                 thumbFraction = (offset.x / widthPx).coerceIn(0f, 1f)
                                 val idx = (offset.x / slotWidthPx).toInt().coerceIn(0, barTabs.lastIndex)
                                 dragIndex = idx
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (appearance.hapticFeedback) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                                if (appearance.soundFeedback) {
+                                    view.playSoundEffect(SoundEffectConstants.CLICK)
+                                }
                             },
                             onDragEnd = {
                                 val targetRoute = barTabs[dragIndex]
                                 isScrubbing = false
                                 if (targetRoute != currentRoute) {
+                                    if (appearance.soundFeedback) {
+                                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                                    }
                                     onNavigate(targetRoute)
                                 }
                             },
@@ -157,7 +168,12 @@ fun FloatingGlassBottomBar(
                                 val idx = (change.position.x / slotWidthPx).toInt().coerceIn(0, barTabs.lastIndex)
                                 if (idx != dragIndex) {
                                     dragIndex = idx
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    if (appearance.hapticFeedback) {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    if (appearance.soundFeedback) {
+                                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                                    }
                                 }
                             }
                         )

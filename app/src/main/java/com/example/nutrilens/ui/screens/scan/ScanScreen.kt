@@ -470,10 +470,10 @@ private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
             listOf("Scanning barcode…", "Looking up product…")
         } else {
             listOf(
-                "Photo captured — you can relax",
-                "Detecting items on plate…",
-                "Estimating portion weights…",
-                "Calculating calories & macros…"
+                "Analyzing photo…",
+                "Identifying foods…",
+                "Estimating portions…",
+                "Calculating macros…"
             )
         }
     }
@@ -564,7 +564,7 @@ private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
                 }
                 Column {
                     Text(
-                        text = if (isBarcode) "NutriLens Barcode" else "NutriLens Vision AI",
+                        text = if (isBarcode) "Barcode" else "NutriLens",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.62f)
                     )

@@ -187,10 +187,10 @@ fun NutriLensSplashOverlay(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "OPTICAL NUTRITION TRACKER",
+                        text = "Calories, refined.",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.58f),
-                        letterSpacing = 2.4.sp
+                        letterSpacing = 1.6.sp
                     )
                 }
             }

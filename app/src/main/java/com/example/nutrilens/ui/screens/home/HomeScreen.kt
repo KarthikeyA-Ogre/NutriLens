@@ -288,7 +288,7 @@ fun HomeScreen(
                     ) {
                         Icon(Icons.Rounded.Bolt, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Quick Add kcal", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                        Text("Quick Add", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                     }
                 }
                 GlassCard(
@@ -391,7 +391,7 @@ fun HomeScreen(
             item {
                 GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Favorites (1-Tap Log)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Text("Favorites", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         favoriteMeals.take(5).forEach { fav ->
                             val kcal = (fav.kcalPer100g * fav.grams / 100.0).roundToInt()
                             Row(

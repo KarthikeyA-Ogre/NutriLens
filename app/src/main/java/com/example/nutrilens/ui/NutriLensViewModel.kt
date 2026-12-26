@@ -224,6 +224,14 @@ class NutriLensViewModel(
         viewModelScope.launch { prefs.setSpringFeel(feel) }
     }
 
+    fun setSoundFeedback(enabled: Boolean) {
+        viewModelScope.launch { prefs.setSoundFeedback(enabled) }
+    }
+
+    fun setHapticFeedback(enabled: Boolean) {
+        viewModelScope.launch { prefs.setHapticFeedback(enabled) }
+    }
+
     fun resetAppearanceDefaults() {
         viewModelScope.launch { prefs.resetAppearanceDefaults() }
     }

@@ -46,17 +46,17 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import android.view.SoundEffectConstants
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.nutrilens.R
+import com.example.nutrilens.core.SoundFeedback
 import com.example.nutrilens.ui.navigation.Routes
 import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
@@ -91,7 +91,7 @@ fun FloatingGlassBottomBar(
     val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
     val haptics = LocalHapticFeedback.current
-    val view = LocalView.current
+    val context = LocalContext.current
     val density = LocalDensity.current
 
     val activeIndex = barTabs.indexOf(currentRoute).takeIf { it >= 0 } ?: 0
@@ -154,7 +154,7 @@ fun FloatingGlassBottomBar(
                                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
                                 if (appearance.soundFeedback) {
-                                    view.playSoundEffect(SoundEffectConstants.CLICK)
+                                    SoundFeedback.playTick(context)
                                 }
                             },
                             onDragEnd = {
@@ -162,7 +162,7 @@ fun FloatingGlassBottomBar(
                                 isScrubbing = false
                                 if (targetRoute != currentRoute) {
                                     if (appearance.soundFeedback) {
-                                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                                        SoundFeedback.playTap(context)
                                     }
                                     onNavigate(targetRoute)
                                 }
@@ -178,7 +178,7 @@ fun FloatingGlassBottomBar(
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
                                     if (appearance.soundFeedback) {
-                                        view.playSoundEffect(SoundEffectConstants.CLICK)
+                                        SoundFeedback.playTick(context)
                                     }
                                 }
                             }
@@ -287,7 +287,11 @@ fun FloatingGlassBottomBar(
                         magnify = proximityScale(0),
                         isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigate(Routes.HOME) }
+                        onClick = {
+                            if (appearance.soundFeedback) SoundFeedback.playTap(context)
+                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigate(Routes.HOME)
+                        }
                     )
                     NavBarItem(
                         label = "Progress",
@@ -296,7 +300,11 @@ fun FloatingGlassBottomBar(
                         magnify = proximityScale(1),
                         isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigate(Routes.PROGRESS) }
+                        onClick = {
+                            if (appearance.soundFeedback) SoundFeedback.playTap(context)
+                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigate(Routes.PROGRESS)
+                        }
                     )
                     Box(modifier = Modifier.weight(1f))
                     NavBarItem(
@@ -306,7 +314,11 @@ fun FloatingGlassBottomBar(
                         magnify = proximityScale(3),
                         isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigate(Routes.LOG) }
+                        onClick = {
+                            if (appearance.soundFeedback) SoundFeedback.playTap(context)
+                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigate(Routes.LOG)
+                        }
                     )
                     NavBarItem(
                         label = "Profile",
@@ -315,7 +327,11 @@ fun FloatingGlassBottomBar(
                         magnify = proximityScale(4),
                         isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
-                        onClick = { onNavigate(Routes.PROFILE) }
+                        onClick = {
+                            if (appearance.soundFeedback) SoundFeedback.playTap(context)
+                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onNavigate(Routes.PROFILE)
+                        }
                     )
                 }
             }
@@ -355,7 +371,11 @@ fun FloatingGlassBottomBar(
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
-                    onClick = { onNavigate(Routes.SCAN) }
+                    onClick = {
+                        if (appearance.soundFeedback) SoundFeedback.playTap(context)
+                        if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onNavigate(Routes.SCAN)
+                    }
                 ),
             contentAlignment = Alignment.Center
         ) {

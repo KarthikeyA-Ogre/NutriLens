@@ -57,31 +57,31 @@ fun NutriLensSplashOverlay(
 
     LaunchedEffect(Unit) {
         launch {
-            logoAlpha.animateTo(1f, tween(380, easing = FastOutSlowInEasing))
+            logoAlpha.animateTo(1f, tween(200, easing = FastOutSlowInEasing))
         }
         launch {
             logoScale.animateTo(
                 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium)
             )
         }
         launch {
-            haloProgress.animateTo(1f, tween(1100, easing = FastOutSlowInEasing))
+            haloProgress.animateTo(1f, tween(450, easing = FastOutSlowInEasing))
         }
-        delay(180)
+        delay(80)
         launch {
-            textAlpha.animateTo(1f, tween(420, easing = FastOutSlowInEasing))
+            textAlpha.animateTo(1f, tween(220, easing = FastOutSlowInEasing))
         }
         launch {
-            textOffsetY.animateTo(0f, tween(460, easing = FastOutSlowInEasing))
+            textOffsetY.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         }
-        delay(980)
+        delay(340)
         onFinished()
     }
 
     AnimatedVisibility(
         visible = visible,
-        exit = fadeOut(tween(380)) + scaleOut(targetScale = 1.06f, animationSpec = tween(380))
+        exit = fadeOut(tween(240)) + scaleOut(targetScale = 1.04f, animationSpec = tween(240))
     ) {
         Box(
             modifier = Modifier

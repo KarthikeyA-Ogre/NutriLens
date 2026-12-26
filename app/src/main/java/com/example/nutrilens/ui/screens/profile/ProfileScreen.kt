@@ -106,6 +106,7 @@ fun ProfileScreen(
     onSelectGeminiModel: (String) -> Unit,
     onTestGemini: () -> Unit,
     onExportCsv: () -> Unit,
+    onReplayOnboarding: () -> Unit,
     onClearAllData: () -> Unit
 ) {
     val colors = LocalNutriColors.current
@@ -674,6 +675,17 @@ fun ProfileScreen(
                 Icon(Icons.Rounded.Share, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.size(8.dp))
                 Text("Export Food Diary (CSV)", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+            }
+        }
+
+        // Replay Onboarding Guide
+        item {
+            GlassButton(
+                onClick = onReplayOnboarding,
+                hazeState = hazeState,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Replay Onboarding & Setup Guide", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
             }
         }
 

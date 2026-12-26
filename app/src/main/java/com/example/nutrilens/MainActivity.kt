@@ -314,6 +314,9 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                         }
                         context.startActivity(Intent.createChooser(sendIntent, "Export NutriLens Diary"))
                     },
+                    onReplayOnboarding = {
+                        navController.navigate(Routes.ONBOARDING)
+                    },
                     onClearAllData = {
                         vm.clearAllData {
                             navController.navigate(Routes.ONBOARDING) {

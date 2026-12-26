@@ -732,7 +732,7 @@ fun ProfileScreen(
                         }
                     }
                     Text(
-                        "Active: $selectedGeminiModel (with automatic fallbacks)",
+                        "Active: $selectedGeminiModel (auto-falls back on 429/503). Flash-Lite works best on free keys; Helium, Neon & Carbon may need billing enabled in Google AI Studio.",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textTertiary
                     )

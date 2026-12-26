@@ -103,7 +103,7 @@ class GeminiApiService(
                 }
                 is HttpCallResult.Failure -> {
                     lastError = http.error
-                    val isRetryable = http.statusCode in setOf(404, 500, 502, 503, 504) ||
+                    val isRetryable = http.statusCode in setOf(404, 429, 500, 502, 503, 504) ||
                         http.error is ScanError.Timeout
                     if (!isRetryable || index == modelsToTry.lastIndex) {
                         return@withContext GeminiScanOutcome.Failure(http.error)
@@ -138,33 +138,44 @@ class GeminiApiService(
             }
         }.toString()
 
-        val primaryModel = selectedModel
-        when (val result = executeGenerateContent(body, primaryModel)) {
-            is HttpCallResult.Success -> GeminiConnectionTestResult(
-                success = true,
-                message = "Connected! Model $primaryModel responded: \"${result.text.trim().take(32)}\""
-            )
-            is HttpCallResult.Failure -> {
-                val fallback = Constants.GEMINI_FALLBACK_MODELS.firstOrNull { it != primaryModel }
-                if (fallback != null && result.statusCode in setOf(404, 500, 502, 503, 504)) {
-                    when (val fb = executeGenerateContent(body, fallback)) {
-                        is HttpCallResult.Success -> GeminiConnectionTestResult(
+        val modelsToTry = resolveModelsToTry()
+        var firstError: ScanError? = null
+        var firstCode = 0
+        for ((index, model) in modelsToTry.withIndex()) {
+            when (val result = executeGenerateContent(body, model)) {
+                is HttpCallResult.Success -> {
+                    return@withContext if (index == 0) {
+                        GeminiConnectionTestResult(
                             success = true,
-                            message = "$primaryModel was unavailable (${result.statusCode}), fallback $fallback responded: \"${fb.text.trim().take(32)}\""
+                            message = "Connected! Model $model responded: \"${result.text.trim().take(32)}\""
                         )
-                        is HttpCallResult.Failure -> GeminiConnectionTestResult(
-                            success = false,
-                            message = "${result.error.title}: ${result.error.message}"
+                    } else {
+                        GeminiConnectionTestResult(
+                            success = true,
+                            message = "${modelsToTry.first()} was unavailable ($firstCode), fallback $model responded: \"${result.text.trim().take(32)}\""
                         )
                     }
-                } else {
-                    GeminiConnectionTestResult(
-                        success = false,
-                        message = "${result.error.title}: ${result.error.message}"
-                    )
+                }
+                is HttpCallResult.Failure -> {
+                    if (firstError == null) {
+                        firstError = result.error
+                        firstCode = result.statusCode
+                    }
+                    val retryable = result.statusCode in setOf(404, 429, 500, 502, 503, 504) ||
+                        result.error is ScanError.Timeout
+                    if (!retryable || index == modelsToTry.lastIndex) {
+                        return@withContext GeminiConnectionTestResult(
+                            success = false,
+                            message = "${(firstError ?: result.error).title}: ${(firstError ?: result.error).message}"
+                        )
+                    }
                 }
             }
         }
+        GeminiConnectionTestResult(
+            success = false,
+            message = "${firstError?.title ?: "Error"}: ${firstError?.message ?: "Connection failed"}"
+        )
     }
 
     private fun buildFoodPrompt(extraContext: String): String {

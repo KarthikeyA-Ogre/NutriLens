@@ -100,7 +100,8 @@ fun FloatingGlassBottomBar(
             hazeState = hazeState,
             cornerRadius = 33.dp,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-            elevation = 18.dp
+            elevation = 20.dp,
+            useClearOptics = true
         ) {
             BoxWithConstraints(
                 modifier = Modifier

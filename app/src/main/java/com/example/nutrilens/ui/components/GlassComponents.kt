@@ -22,12 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,11 +39,11 @@ import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 
 /**
- * Reusable Liquid Glass container driven live by AppearanceConfig.
- * Supports:
- * - GlassPreset.CLEAR   -> real Haze 2.2 optical refraction (`hazeGlass`)
- * - GlassPreset.FROSTED -> real Haze 2.2 tunable backdrop blur (`hazeBlur`, live blurRadiusDp)
- * - GlassPreset.SOLID   -> clean minimal matte surface
+ * Pure optical iOS-style Liquid Glass container powered directly by Haze 2.2 `haze-glass`.
+ *
+ * IMPORTANT: In Liquid Glass mode (`GlassPreset.CLEAR`), we do NOT paint a fake white slab,
+ * fake sticker border, or extra clip on top — Haze 2.2's real refraction shader, continuous
+ * corner mask, inner rim highlight, and outer edge outline render completely unobstructed.
  */
 @Composable
 fun GlassCard(
@@ -57,111 +53,118 @@ fun GlassCard(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     tintColor: Color? = null,
     elevation: Dp = 10.dp,
+    useClearOptics: Boolean = false,
     contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
     val resolvedRadius = cornerRadius ?: appearance.cornerRadiusDp.dp
-    val shape: Shape = RoundedCornerShape(resolvedRadius)
+    val shape = RoundedCornerShape(resolvedRadius)
     val supportsGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-    val fill = tintColor ?: if (supportsGlass) {
-        val alpha = if (colors.isDark) appearance.glassOpacity.coerceIn(0.05f, 0.70f)
-        else (appearance.glassOpacity + 0.40f).coerceIn(0.28f, 0.96f)
-        Color.White.copy(alpha = alpha)
+
+    val tint = tintColor ?: if (supportsGlass) {
+        val alpha = if (colors.isDark) {
+            appearance.glassOpacity.coerceIn(0.02f, 0.55f)
+        } else {
+            (appearance.glassOpacity + 0.16f).coerceIn(0.14f, 0.85f)
+        }
+        if (colors.isDark) Color.White.copy(alpha = alpha) else Color.White.copy(alpha = alpha)
     } else {
         colors.glassFallback
     }
 
-    val specularRim = remember(colors.isDark) {
-        if (colors.isDark) {
-            Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.65f),
-                    0.28f to Color.White.copy(alpha = 0.16f),
-                    0.68f to Color.White.copy(alpha = 0.06f),
-                    1.0f to Color.White.copy(alpha = 0.32f)
-                ),
-                start = Offset.Zero,
-                end = Offset(900f, 900f)
-            )
-        } else {
-            Brush.linearGradient(
-                colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.98f),
-                    0.35f to Color.White.copy(alpha = 0.48f),
-                    0.70f to Color.Black.copy(alpha = 0.08f),
-                    1.0f to Color.White.copy(alpha = 0.82f)
-                ),
-                start = Offset.Zero,
-                end = Offset(900f, 900f)
-            )
+    val basePreset = if (useClearOptics) GlassPreset.CLEAR else appearance.glassPreset
+
+    val opticalGlassStyle = remember(tint, resolvedRadius, useClearOptics, appearance.showSpecularRim) {
+        val base = if (useClearOptics) GlassStyle.clear else GlassStyle.regular
+        base.then {
+            shape(shape)
+            tint(tint)
         }
     }
 
-    val glassStyle = remember(fill, resolvedRadius) {
-        GlassStyle.regular.then {
-            tint(fill)
-        }
-    }
-
-    val blurStyle = remember(fill, appearance.blurRadiusDp) {
+    val blurStyle = remember(tint, appearance.blurRadiusDp) {
         HazeBlurStyle {
             blurRadius(appearance.blurRadiusDp.dp)
-            noiseFactor(0.04f)
-            colorEffects(listOf(HazeColorEffect.tint(fill)))
+            noiseFactor(0.03f)
+            colorEffects(listOf(HazeColorEffect.tint(tint)))
         }
     }
 
-    val backdropModifier = when {
-        !supportsGlass || appearance.glassPreset == GlassPreset.SOLID -> Modifier.background(fill)
-        appearance.glassPreset == GlassPreset.FROSTED -> Modifier.hazeBlur(
-            input = HazeInput.Sources(hazeState),
-            style = blurStyle
+    val optionalCustomRim = if (appearance.rimWidthDp > 0f && appearance.showSpecularRim) {
+        Modifier.border(
+            width = appearance.rimWidthDp.dp,
+            color = if (colors.isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.10f),
+            shape = shape
         )
-        else -> Modifier.hazeGlass(
-            input = HazeInput.Sources(hazeState),
-            style = glassStyle
-        )
+    } else {
+        Modifier
     }
 
-    val rimWidth = appearance.rimWidthDp.dp
-    val borderModifier = when {
-        rimWidth <= 0.dp -> Modifier
-        appearance.showSpecularRim -> Modifier.border(width = rimWidth, brush = specularRim, shape = shape)
-        else -> Modifier.border(width = rimWidth, color = colors.textTertiary.copy(alpha = 0.25f), shape = shape)
-    }
-
-    Box(
-        modifier = modifier
-            .shadow(
-                elevation = elevation,
-                shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.14f)
-            )
-            .clip(shape)
-            .then(backdropModifier)
-            .drawBehind {
-                if (appearance.showSpecularRim) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.45f),
-                                Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.08f),
-                                Color.Transparent
-                            ),
-                            startY = 0f,
-                            endY = size.height * 0.46f
-                        )
+    when {
+        supportsGlass && basePreset == GlassPreset.CLEAR -> {
+            // Pure unobstructed Haze 2.2 Liquid Glass optical refraction!
+            Box(
+                modifier = modifier
+                    .hazeGlass(
+                        input = HazeInput.Sources(hazeState),
+                        style = opticalGlassStyle
                     )
-                }
-            }
-            .then(borderModifier)
-            .padding(contentPadding),
-        contentAlignment = contentAlignment,
-        content = content
-    )
+                    .then(optionalCustomRim)
+                    .padding(contentPadding),
+                contentAlignment = contentAlignment,
+                content = content
+            )
+        }
+
+        supportsGlass && basePreset == GlassPreset.FROSTED -> {
+            Box(
+                modifier = modifier
+                    .shadow(
+                        elevation = elevation,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.08f),
+                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.45f else 0.12f)
+                    )
+                    .clip(shape)
+                    .hazeBlur(
+                        input = HazeInput.Sources(hazeState),
+                        style = blurStyle
+                    )
+                    .border(
+                        width = 0.75.dp,
+                        color = if (colors.isDark) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.75f),
+                        shape = shape
+                    )
+                    .padding(contentPadding),
+                contentAlignment = contentAlignment,
+                content = content
+            )
+        }
+
+        else -> {
+            Box(
+                modifier = modifier
+                    .shadow(
+                        elevation = elevation / 2,
+                        shape = shape,
+                        ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.35f else 0.06f),
+                        spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.35f else 0.08f)
+                    )
+                    .clip(shape)
+                    .background(if (tintColor != null) tintColor else colors.glassFallback)
+                    .border(
+                        width = 0.75.dp,
+                        color = colors.textTertiary.copy(alpha = 0.22f),
+                        shape = shape
+                    )
+                    .padding(contentPadding),
+                contentAlignment = contentAlignment,
+                content = content
+            )
+        }
+    }
 }
 
 /**
@@ -178,7 +181,6 @@ fun GlassButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -191,9 +193,7 @@ fun GlassButton(
         label = "glass_btn_scale"
     )
 
-    val effectiveTint = (tintColor ?: colors.glassFill).copy(
-        alpha = if (enabled) (tintColor?.alpha ?: appearance.glassOpacity) else 0.08f
-    )
+    val effectiveTint = tintColor?.copy(alpha = if (enabled) tintColor.alpha else tintColor.alpha * 0.4f)
 
     GlassCard(
         modifier = modifier

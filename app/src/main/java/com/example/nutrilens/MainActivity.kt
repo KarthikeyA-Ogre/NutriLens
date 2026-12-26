@@ -80,6 +80,9 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val showBottomBar = currentRoute in Routes.bottomBarRoutes
 
     val hazeState = rememberHazeState()
+    // Second haze source captures BOTH the background AND scrolling cards/text
+    // so the floating iPhone glass bottom bar bends & refracts real content underneath!
+    val chromeHazeState = rememberHazeState()
 
     val selectedDate by vm.selectedDateIso.collectAsStateWithLifecycle()
     val profile by vm.userProfile.collectAsStateWithLifecycle()
@@ -154,15 +157,22 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 } else Modifier
             )
     ) {
-        AnimatedMeshBackground(
-            modifier = Modifier.hazeSource(hazeState)
-        )
-
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
-            modifier = Modifier.fillMaxSize()
+        // Wrap BOTH background AND scrolling screens in chromeHazeState so the
+        // floating Liquid Glass tab bar refracts real cards, charts & text underneath!
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .hazeSource(chromeHazeState)
         ) {
+            AnimatedMeshBackground(
+                modifier = Modifier.hazeSource(hazeState)
+            )
+
+            NavHost(
+                navController = navController,
+                startDestination = startDestination,
+                modifier = Modifier.fillMaxSize()
+            ) {
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(
                     hazeState = hazeState,
@@ -349,12 +359,13 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 )
             }
         }
+        }
 
         if (showBottomBar) {
             FloatingGlassBottomBar(
                 currentRoute = currentRoute,
                 onNavigate = navigateTab,
-                hazeState = hazeState,
+                hazeState = chromeHazeState,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }

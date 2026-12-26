@@ -21,9 +21,9 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class GlassPreset(val label: String, val darkAlpha: Float, val lightAlpha: Float) {
-    CLEAR("Glass", 0.14f, 0.48f),       // haze-glass optical refraction
-    FROSTED("Blur", 0.22f, 0.72f),      // haze-blur tunable backdrop blur
-    SOLID("Minimal", 0.55f, 0.94f)      // clean matte surface
+    CLEAR("Liquid", 0.08f, 0.24f),      // Authentic crystal-clear haze-glass refraction
+    FROSTED("Blur", 0.18f, 0.62f),      // haze-blur tunable backdrop blur
+    SOLID("Minimal", 0.50f, 0.92f)      // clean matte surface
 }
 
 enum class SpringFeel(val label: String, val damping: Float, val stiffness: Float) {
@@ -36,10 +36,10 @@ data class AppearanceConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val glassPreset: GlassPreset = GlassPreset.CLEAR,
     val cornerRadiusDp: Float = 28f,
-    val glassOpacity: Float = 0.20f,
-    val blurRadiusDp: Float = 24f,
-    val rimWidthDp: Float = 1.0f,
-    val gradientIntensity: Float = 0.80f,
+    val glassOpacity: Float = 0.08f,
+    val blurRadiusDp: Float = 22f,
+    val rimWidthDp: Float = 0.0f,
+    val gradientIntensity: Float = 0.95f,
     val springFeel: SpringFeel = SpringFeel.BALANCED,
     val animateBackground: Boolean = true,
     val showSpecularRim: Boolean = true

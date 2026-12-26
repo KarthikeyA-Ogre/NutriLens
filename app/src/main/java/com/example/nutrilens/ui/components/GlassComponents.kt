@@ -36,14 +36,14 @@ import androidx.compose.ui.unit.dp
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.blur.HazeBlurStyle
-import dev.chrisbanes.haze.blur.HazeColorEffect
-import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
 
 /**
- * Reusable Liquid Glass container used across NutriLens.
- * Uses real backdrop blur via Haze on Android 12+ and falls back to a tinted semi-opaque surface
- * on older Android versions.
+ * Reusable iPhone-style Liquid Glass container powered by Haze 2.2 `haze-glass`.
+ * Combines real optical refraction, frosted depth, directional specular rim highlight,
+ * and subtle inner sheen in monochrome black & white.
+ * Falls back cleanly to a tinted semi-opaque surface when backdrop blur is unavailable.
  */
 @Composable
 fun GlassCard(
@@ -52,34 +52,55 @@ fun GlassCard(
     cornerRadius: Dp = 28.dp,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     tintColor: Color? = null,
-    elevation: Dp = 8.dp,
+    elevation: Dp = 10.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalNutriColors.current
     val shape: Shape = RoundedCornerShape(cornerRadius)
-    val supportsBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
-    val fill = tintColor ?: if (supportsBlur) colors.glassFill else colors.glassFallback
-
-    val borderBrush = remember(colors.glassBorderTop, colors.glassBorderBottom) {
-        Brush.linearGradient(
-            colors = listOf(colors.glassBorderTop, colors.glassBorderBottom),
-            start = Offset.Zero,
-            end = Offset(0f, 600f)
-        )
+    val supportsGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
+    val fill = tintColor ?: if (supportsGlass) {
+        if (colors.isDark) Color(0x28FFFFFF) else Color(0x99FFFFFF)
+    } else {
+        colors.glassFallback
     }
 
-    val blurStyle = remember(fill) {
-        HazeBlurStyle {
-            blurRadius(24.dp)
-            noiseFactor(0.04f)
-            colorEffects(listOf(HazeColorEffect.tint(fill)))
+    // Diagonal Apple-style specular rim: bright top-left, soft mid, subtle bottom-right catch light
+    val specularRim = remember(colors.isDark) {
+        if (colors.isDark) {
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.62f),
+                    0.28f to Color.White.copy(alpha = 0.16f),
+                    0.68f to Color.White.copy(alpha = 0.06f),
+                    1.0f to Color.White.copy(alpha = 0.30f)
+                ),
+                start = Offset.Zero,
+                end = Offset(900f, 900f)
+            )
+        } else {
+            Brush.linearGradient(
+                colorStops = arrayOf(
+                    0.0f to Color.White.copy(alpha = 0.98f),
+                    0.35f to Color.White.copy(alpha = 0.48f),
+                    0.70f to Color.Black.copy(alpha = 0.06f),
+                    1.0f to Color.White.copy(alpha = 0.80f)
+                ),
+                start = Offset.Zero,
+                end = Offset(900f, 900f)
+            )
         }
     }
 
-    val blurModifier = if (supportsBlur) {
-        Modifier.hazeBlur(
+    val glassStyle = remember(fill, cornerRadius) {
+        GlassStyle.regular.then {
+            tint(fill)
+        }
+    }
+
+    val backdropModifier = if (supportsGlass) {
+        Modifier.hazeGlass(
             input = HazeInput.Sources(hazeState),
-            style = blurStyle
+            style = glassStyle
         )
     } else {
         Modifier.background(fill)
@@ -90,32 +111,33 @@ fun GlassCard(
             .shadow(
                 elevation = elevation,
                 shape = shape,
-                ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.35f else 0.10f),
-                spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.35f else 0.12f)
+                ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.10f),
+                spotColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.14f)
             )
             .clip(shape)
-            .then(blurModifier)
+            .then(backdropModifier)
             .drawBehind {
-                // Subtle top specular highlight
+                // Soft inner convex liquid sheen at the top edge
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = if (colors.isDark) 0.14f else 0.35f),
+                            Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.45f),
+                            Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.08f),
                             Color.Transparent
                         ),
                         startY = 0f,
-                        endY = size.height * 0.38f
+                        endY = size.height * 0.46f
                     )
                 )
             }
-            .border(width = 1.dp, brush = borderBrush, shape = shape)
+            .border(width = 1.dp, brush = specularRim, shape = shape)
             .padding(contentPadding),
         content = content
     )
 }
 
 /**
- * Reusable Liquid Glass button with spring press feedback.
+ * Reusable Liquid Glass button with fluid spring press feedback.
  */
 @Composable
 fun GlassButton(
@@ -132,7 +154,7 @@ fun GlassButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
+        targetValue = if (pressed && enabled) 0.965f else 1f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -149,7 +171,7 @@ fun GlassButton(
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
-                alpha = if (enabled) 1f else 0.55f
+                alpha = if (enabled) 1f else 0.50f
             }
             .clip(RoundedCornerShape(cornerRadius))
             .clickable(
@@ -162,7 +184,7 @@ fun GlassButton(
         cornerRadius = cornerRadius,
         contentPadding = contentPadding,
         tintColor = effectiveTint,
-        elevation = if (pressed) 3.dp else 8.dp
+        elevation = if (pressed) 4.dp else 10.dp
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),

@@ -43,12 +43,22 @@ class GeminiApiService(
     @Volatile
     private var overrideApiKey: String = ""
 
+    @Volatile
+    private var selectedModel: String = Constants.GEMINI_MODEL
+
     fun setCustomApiKey(key: String) {
         overrideApiKey = key.trim()
     }
 
+    fun setSelectedModel(model: String) {
+        selectedModel = model.trim().ifBlank { Constants.GEMINI_MODEL }
+    }
+
     private fun resolveApiKey(): String =
         overrideApiKey.ifBlank { fallbackApiKey }
+
+    private fun resolveModelsToTry(): List<String> =
+        (listOf(selectedModel) + Constants.GEMINI_FALLBACK_MODELS).distinct()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
     private val json = Json { ignoreUnknownKeys = true }
@@ -65,7 +75,7 @@ class GeminiApiService(
         val prompt = buildFoodPrompt(extraContext)
         val bodyJson = buildVisionRequestBody(prompt, base64Image)
 
-        val modelsToTry = listOf(Constants.GEMINI_MODEL) + Constants.GEMINI_FALLBACK_MODELS
+        val modelsToTry = resolveModelsToTry()
         var lastError: ScanError = ScanError.InvalidResponse("Unknown error")
 
         for ((index, model) in modelsToTry.withIndex()) {
@@ -123,18 +133,19 @@ class GeminiApiService(
             }
         }.toString()
 
-        when (val result = executeGenerateContent(body, Constants.GEMINI_MODEL)) {
+        val primaryModel = selectedModel
+        when (val result = executeGenerateContent(body, primaryModel)) {
             is HttpCallResult.Success -> GeminiConnectionTestResult(
                 success = true,
-                message = "Connected! Model ${Constants.GEMINI_MODEL} responded: \"${result.text.trim().take(32)}\""
+                message = "Connected! Model $primaryModel responded: \"${result.text.trim().take(32)}\""
             )
             is HttpCallResult.Failure -> {
-                val fallback = Constants.GEMINI_FALLBACK_MODELS.firstOrNull()
+                val fallback = Constants.GEMINI_FALLBACK_MODELS.firstOrNull { it != primaryModel }
                 if (fallback != null && result.statusCode in setOf(404, 500, 502, 503, 504)) {
                     when (val fb = executeGenerateContent(body, fallback)) {
                         is HttpCallResult.Success -> GeminiConnectionTestResult(
                             success = true,
-                            message = "${Constants.GEMINI_MODEL} was busy (${result.statusCode}), fallback $fallback responded: \"${fb.text.trim().take(32)}\""
+                            message = "$primaryModel was unavailable (${result.statusCode}), fallback $fallback responded: \"${fb.text.trim().take(32)}\""
                         )
                         is HttpCallResult.Failure -> GeminiConnectionTestResult(
                             success = false,

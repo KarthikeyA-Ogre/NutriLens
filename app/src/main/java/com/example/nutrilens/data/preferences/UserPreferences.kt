@@ -7,20 +7,42 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.nutrilens.core.Constants
 import com.example.nutrilens.core.WeightUnit
 import com.example.nutrilens.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "nutrilens_prefs")
 
+@Serializable
+data class SavedMealTemplate(
+    val id: String,
+    val name: String,
+    val mealType: String,
+    val grams: Double,
+    val kcalPer100g: Double,
+    val proteinPer100g: Double,
+    val carbsPer100g: Double,
+    val fatPer100g: Double,
+    val fiberPer100g: Double = 0.0
+)
+
 class UserPreferences(private val context: Context) {
+
+    private val json = Json { ignoreUnknownKeys = true }
 
     private object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
+        val SELECTED_GEMINI_MODEL = stringPreferencesKey("selected_gemini_model")
+        val EXERCISE_KCAL_MAP_JSON = stringPreferencesKey("exercise_kcal_map_json")
+        val FAVORITE_MEALS_JSON = stringPreferencesKey("favorite_meals_json")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data
@@ -41,6 +63,21 @@ class UserPreferences(private val context: Context) {
     val customGeminiApiKey: Flow<String> = context.dataStore.data
         .map { it[Keys.CUSTOM_GEMINI_API_KEY] ?: "" }
 
+    val selectedGeminiModel: Flow<String> = context.dataStore.data
+        .map { it[Keys.SELECTED_GEMINI_MODEL]?.takeIf(String::isNotBlank) ?: Constants.GEMINI_MODEL }
+
+    val exerciseKcalByDate: Flow<Map<String, Int>> = context.dataStore.data
+        .map { prefs ->
+            val raw = prefs[Keys.EXERCISE_KCAL_MAP_JSON] ?: return@map emptyMap()
+            runCatching { json.decodeFromString<Map<String, Int>>(raw) }.getOrDefault(emptyMap())
+        }
+
+    val favoriteMeals: Flow<List<SavedMealTemplate>> = context.dataStore.data
+        .map { prefs ->
+            val raw = prefs[Keys.FAVORITE_MEALS_JSON] ?: return@map emptyList()
+            runCatching { json.decodeFromString<List<SavedMealTemplate>>(raw) }.getOrDefault(emptyList())
+        }
+
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
     }
@@ -55,6 +92,53 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setCustomGeminiApiKey(key: String) {
         context.dataStore.edit { it[Keys.CUSTOM_GEMINI_API_KEY] = key.trim() }
+    }
+
+    suspend fun setSelectedGeminiModel(model: String) {
+        context.dataStore.edit {
+            it[Keys.SELECTED_GEMINI_MODEL] = model.trim().ifBlank { Constants.GEMINI_MODEL }
+        }
+    }
+
+    suspend fun addExerciseCalories(dateIso: String, deltaKcal: Int) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.EXERCISE_KCAL_MAP_JSON]
+                ?.let { runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull() }
+                ?.toMutableMap()
+                ?: mutableMapOf()
+            val updated = ((current[dateIso] ?: 0) + deltaKcal).coerceAtLeast(0)
+            if (updated == 0) current.remove(dateIso) else current[dateIso] = updated
+            prefs[Keys.EXERCISE_KCAL_MAP_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun resetExerciseCalories(dateIso: String) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.EXERCISE_KCAL_MAP_JSON]
+                ?.let { runCatching { json.decodeFromString<Map<String, Int>>(it) }.getOrNull() }
+                ?.toMutableMap()
+                ?: return@edit
+            current.remove(dateIso)
+            prefs[Keys.EXERCISE_KCAL_MAP_JSON] = json.encodeToString(current)
+        }
+    }
+
+    suspend fun toggleFavoriteMeal(template: SavedMealTemplate) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.FAVORITE_MEALS_JSON]
+                ?.let { runCatching { json.decodeFromString<List<SavedMealTemplate>>(it) }.getOrNull() }
+                ?.toMutableList()
+                ?: mutableListOf()
+            val existingIdx = current.indexOfFirst {
+                it.name.equals(template.name, ignoreCase = true)
+            }
+            if (existingIdx >= 0) {
+                current.removeAt(existingIdx)
+            } else {
+                current.add(0, template)
+            }
+            prefs[Keys.FAVORITE_MEALS_JSON] = json.encodeToString(current)
+        }
     }
 
     suspend fun clear() {

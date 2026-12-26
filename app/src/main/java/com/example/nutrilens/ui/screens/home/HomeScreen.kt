@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DirectionsRun
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.ChevronLeft
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -83,16 +86,23 @@ fun HomeScreen(
     profile: UserProfileEntity,
     foodLogs: List<FoodLogEntity>,
     waterMl: Int,
+    exerciseBurnedKcal: Int,
+    favoriteMeals: List<com.example.nutrilens.data.preferences.SavedMealTemplate>,
     hazeState: HazeState?,
     onDeleteFoodLog: (FoodLogEntity) -> Unit,
+    onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddWater: (Int) -> Unit,
     onUndoWater: () -> Unit,
+    onAddExercise: (Int) -> Unit,
+    onResetExercise: () -> Unit,
+    onRelogFavorite: (com.example.nutrilens.data.preferences.SavedMealTemplate) -> Unit,
     onQuickAdd: (String, MealType, Int) -> Unit,
     onCopyYesterday: () -> Unit,
     onOpenScan: () -> Unit
 ) {
     val colors = LocalNutriColors.current
     val totals = NutritionCalculator.sumFoodLogs(foodLogs)
+    val netCalories = (totals.calories.roundToInt() - exerciseBurnedKcal).coerceAtLeast(0)
     var showQuickAddDialog by remember { mutableStateOf(false) }
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
@@ -152,9 +162,9 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SummaryStat("Eaten", "${totals.calories.roundToInt()}", "kcal")
+                        SummaryStat("Net", "$netCalories", "kcal")
                         CalorieRing(
-                            consumed = totals.calories.roundToInt(),
+                            consumed = netCalories,
                             goal = profile.dailyCalorieGoal,
                             size = 178.dp,
                             strokeWidth = 16.dp
@@ -269,6 +279,95 @@ fun HomeScreen(
             )
         }
 
+        // Exercise / Calories Burned Card
+        item {
+            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                val tint = if (colors.isDark) Color.White else Color(0xFF09090B)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(tint.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.DirectionsRun, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                        }
+                        Column {
+                            Text("Exercise Burned", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text("-$exerciseBurnedKcal kcal • Eaten ${totals.calories.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (exerciseBurnedKcal > 0) {
+                            IconButton(
+                                onClick = onResetExercise,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.textTertiary.copy(alpha = 0.16f))
+                            ) {
+                                Icon(Icons.Rounded.Remove, contentDescription = "Reset workout", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(tint.copy(alpha = 0.16f))
+                                .clickable { onAddExercise(150) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("+150", style = MaterialTheme.typography.labelMedium, color = tint, fontWeight = FontWeight.SemiBold)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(tint.copy(alpha = 0.22f))
+                                .clickable { onAddExercise(300) }
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                        ) {
+                            Text("+300", style = MaterialTheme.typography.labelMedium, color = tint, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Saved Favorites (1-Tap Re-Log)
+        if (favoriteMeals.isNotEmpty()) {
+            item {
+                GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Favorites (1-Tap Log)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        favoriteMeals.take(5).forEach { fav ->
+                            val kcal = (fav.kcalPer100g * fav.grams / 100.0).roundToInt()
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                                    .clickable { onRelogFavorite(fav) }
+                                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(fav.name, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary, modifier = Modifier.weight(1f))
+                                Text("+ $kcal kcal", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Meal Sections
         MealType.entries.forEach { meal ->
             val mealLogs = foodLogs.filter { it.mealType.equals(meal.name, ignoreCase = true) }
@@ -279,8 +378,10 @@ fun HomeScreen(
                     mealType = meal,
                     logs = mealLogs,
                     totals = mealTotals,
+                    favoriteNames = favoriteMeals.map { it.name.lowercase() }.toSet(),
                     hazeState = hazeState,
                     onDelete = onDeleteFoodLog,
+                    onToggleFavorite = onToggleFavorite,
                     onAddClick = onOpenScan
                 )
             }
@@ -469,8 +570,10 @@ private fun MealSectionCard(
     mealType: MealType,
     logs: List<FoodLogEntity>,
     totals: MacroTotals,
+    favoriteNames: Set<String>,
     hazeState: HazeState?,
     onDelete: (FoodLogEntity) -> Unit,
+    onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddClick: () -> Unit
 ) {
     val colors = LocalNutriColors.current
@@ -507,7 +610,12 @@ private fun MealSectionCard(
             }
 
             logs.forEach { log ->
-                SwipeableFoodRow(log = log, onDelete = { onDelete(log) })
+                SwipeableFoodRow(
+                    log = log,
+                    onDelete = { onDelete(log) },
+                    isFavorite = log.name.lowercase() in favoriteNames,
+                    onToggleFavorite = { onToggleFavorite(log) }
+                )
             }
         }
     }
@@ -518,7 +626,9 @@ private fun MealSectionCard(
 fun SwipeableFoodRow(
     log: FoodLogEntity,
     onDelete: () -> Unit,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: (() -> Unit)? = null
 ) {
     val colors = LocalNutriColors.current
     val dismissState = rememberSwipeToDismissBoxState()
@@ -599,6 +709,19 @@ fun SwipeableFoodRow(
                 )
             }
 
+            if (onToggleFavorite != null) {
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (isFavorite) "Remove favorite" else "Save favorite",
+                        tint = if (isFavorite) colors.textPrimary else colors.textTertiary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Text(
                 text = "${totals.calories.roundToInt()}",
                 style = MaterialTheme.typography.titleMedium,

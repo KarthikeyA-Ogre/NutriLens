@@ -63,10 +63,24 @@ class NutriLensViewModel(
     val customGeminiApiKey: StateFlow<String> = prefs.customGeminiApiKey
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
+    val selectedGeminiModel: StateFlow<String> = prefs.selectedGeminiModel
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.nutrilens.core.Constants.GEMINI_MODEL)
+
+    val exerciseKcalByDate: StateFlow<Map<String, Int>> = prefs.exerciseKcalByDate
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    val favoriteMeals: StateFlow<List<com.example.nutrilens.data.preferences.SavedMealTemplate>> = prefs.favoriteMeals
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     init {
         viewModelScope.launch {
             prefs.customGeminiApiKey.collect { key ->
                 container.geminiApiService.setCustomApiKey(key)
+            }
+        }
+        viewModelScope.launch {
+            prefs.selectedGeminiModel.collect { model ->
+                container.geminiApiService.setSelectedModel(model)
             }
         }
     }
@@ -137,6 +151,59 @@ class NutriLensViewModel(
             prefs.setCustomGeminiApiKey(cleaned)
             container.geminiApiService.setCustomApiKey(cleaned)
             _geminiTestResult.value = null
+        }
+    }
+
+    fun setSelectedGeminiModel(model: String) {
+        viewModelScope.launch {
+            val cleaned = model.trim().ifBlank { com.example.nutrilens.core.Constants.GEMINI_MODEL }
+            prefs.setSelectedGeminiModel(cleaned)
+            container.geminiApiService.setSelectedModel(cleaned)
+            _geminiTestResult.value = null
+        }
+    }
+
+    fun addExerciseCalories(deltaKcal: Int) {
+        viewModelScope.launch { prefs.addExerciseCalories(_selectedDateIso.value, deltaKcal) }
+    }
+
+    fun resetExerciseCalories() {
+        viewModelScope.launch { prefs.resetExerciseCalories(_selectedDateIso.value) }
+    }
+
+    fun toggleFavoriteFromLog(log: FoodLogEntity) {
+        viewModelScope.launch {
+            prefs.toggleFavoriteMeal(
+                com.example.nutrilens.data.preferences.SavedMealTemplate(
+                    id = "${log.name.lowercase()}_${log.grams.toInt()}",
+                    name = log.name,
+                    mealType = log.mealType,
+                    grams = log.grams,
+                    kcalPer100g = log.kcalPer100g,
+                    proteinPer100g = log.proteinPer100g,
+                    carbsPer100g = log.carbsPer100g,
+                    fatPer100g = log.fatPer100g,
+                    fiberPer100g = log.fiberPer100g
+                )
+            )
+        }
+    }
+
+    fun relogFavorite(template: com.example.nutrilens.data.preferences.SavedMealTemplate) {
+        viewModelScope.launch {
+            repo.addFoodLog(
+                FoodLogEntity(
+                    date = _selectedDateIso.value,
+                    mealType = template.mealType,
+                    name = template.name,
+                    grams = template.grams,
+                    kcalPer100g = template.kcalPer100g,
+                    proteinPer100g = template.proteinPer100g,
+                    carbsPer100g = template.carbsPer100g,
+                    fatPer100g = template.fatPer100g,
+                    fiberPer100g = template.fiberPer100g
+                )
+            )
         }
     }
 

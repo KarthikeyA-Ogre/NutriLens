@@ -1,5 +1,9 @@
 package com.example.nutrilens.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,12 +29,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,17 +59,17 @@ fun FloatingGlassBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp),
+                .height(66.dp),
             hazeState = hazeState,
-            cornerRadius = 32.dp,
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-            elevation = 14.dp
+            cornerRadius = 33.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 5.dp),
+            elevation = 18.dp
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -82,8 +88,7 @@ fun FloatingGlassBottomBar(
                     selected = currentRoute == Routes.PROGRESS,
                     onClick = { onNavigate(Routes.PROGRESS) }
                 )
-                // Spacer for large floating center Scan button
-                Box(modifier = Modifier.size(64.dp))
+                Box(modifier = Modifier.size(62.dp))
                 NavBarItem(
                     label = "Log",
                     icon = Icons.Rounded.Book,
@@ -99,15 +104,19 @@ fun FloatingGlassBottomBar(
             }
         }
 
-        // Large elevated center Scan button (crisp monochrome)
+        // Elevated monochrome lens shutter Scan button
         Box(
             modifier = Modifier
                 .offset(y = (-14).dp)
                 .size(66.dp)
-                .shadow(16.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
                 .background(if (colors.isDark) Color.White else Color(0xFF09090B))
-                .border(2.dp, if (colors.isDark) Color.Black.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.85f), CircleShape)
+                .border(
+                    width = 1.5.dp,
+                    color = if (colors.isDark) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.85f),
+                    shape = CircleShape
+                )
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -133,17 +142,33 @@ private fun NavBarItem(
     onClick: () -> Unit
 ) {
     val colors = LocalNutriColors.current
-    val tint = if (selected) MaterialTheme.colorScheme.primary else colors.textTertiary
+    val tint by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else colors.textTertiary,
+        label = "nav_tint"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "nav_scale"
+    )
 
     Column(
         modifier = Modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
             .clip(CircleShape)
+            .background(
+                if (selected) colors.textPrimary.copy(alpha = if (colors.isDark) 0.14f else 0.08f)
+                else Color.Transparent
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(horizontal = 12.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -151,7 +176,7 @@ private fun NavBarItem(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(21.dp)
         )
         Text(
             text = label,

@@ -88,6 +88,10 @@ fun ProgressScreen(
             date to sum.roundToInt()
         }
     }
+    val weeklyMacros = remember(allFoodLogs, last7Days) {
+        val last7Set = last7Days.toSet()
+        NutritionCalculator.sumFoodLogs(allFoodLogs.filter { it.date in last7Set })
+    }
     val averageIntake = remember(weeklyCalories) {
         val nonZero = weeklyCalories.map { it.second }.filter { it > 0 }
         if (nonZero.isEmpty()) 0 else nonZero.average().roundToInt()
@@ -193,6 +197,16 @@ fun ProgressScreen(
                     }
                 }
             }
+        }
+
+        // Macro Distribution Donut (7-Day Split)
+        item {
+            MacroSplitDonutCard(
+                proteinG = weeklyMacros.proteinG,
+                carbsG = weeklyMacros.carbsG,
+                fatG = weeklyMacros.fatG,
+                hazeState = hazeState
+            )
         }
 
         // Weight Log & Trend Chart
@@ -403,6 +417,94 @@ private fun AddWeightDialog(
             TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+}
+
+@Composable
+private fun MacroSplitDonutCard(
+    proteinG: Double,
+    carbsG: Double,
+    fatG: Double,
+    hazeState: HazeState?
+) {
+    val colors = LocalNutriColors.current
+    val pCal = (proteinG * 4.0).coerceAtLeast(0.0)
+    val cCal = (carbsG * 4.0).coerceAtLeast(0.0)
+    val fCal = (fatG * 9.0).coerceAtLeast(0.0)
+    val total = (pCal + cCal + fCal).coerceAtLeast(0.0)
+
+    val pPct = if (total > 0) ((pCal / total) * 100).roundToInt() else 0
+    val cPct = if (total > 0) ((cCal / total) * 100).roundToInt() else 0
+    val fPct = if (total > 0) ((fCal / total) * 100).roundToInt() else 0
+
+    val pColor = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF09090B)
+    val cColor = if (colors.isDark) Color(0xFFA1A1AA) else Color(0xFF52525B)
+    val fColor = if (colors.isDark) Color(0xFF52525B) else Color(0xFFA1A1AA)
+
+    GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Canvas(modifier = Modifier.size(96.dp)) {
+                val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
+                val arcSize = Size(size.width - stroke.width, size.height - stroke.width)
+                val topLeft = Offset(stroke.width / 2f, stroke.width / 2f)
+
+                if (total <= 0.0) {
+                    drawArc(
+                        color = colors.textTertiary.copy(alpha = 0.2f),
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = stroke
+                    )
+                } else {
+                    var start = -90f
+                    val pSweep = (pCal / total * 360.0).toFloat()
+                    val cSweep = (cCal / total * 360.0).toFloat()
+                    val fSweep = (360f - pSweep - cSweep).coerceAtLeast(0f)
+
+                    if (pSweep > 0f) {
+                        drawArc(pColor, start, pSweep, false, topLeft, arcSize, style = stroke)
+                        start += pSweep
+                    }
+                    if (cSweep > 0f) {
+                        drawArc(cColor, start, cSweep, false, topLeft, arcSize, style = stroke)
+                        start += cSweep
+                    }
+                    if (fSweep > 0f) {
+                        drawArc(fColor, start, fSweep, false, topLeft, arcSize, style = stroke)
+                    }
+                }
+            }
+
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("7-Day Macro Split", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                MacroLegendRow("Protein", "$pPct%", "${proteinG.roundToInt()}g", pColor)
+                MacroLegendRow("Carbs", "$cPct%", "${carbsG.roundToInt()}g", cColor)
+                MacroLegendRow("Fat", "$fPct%", "${fatG.roundToInt()}g", fColor)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MacroLegendRow(label: String, pct: String, grams: String, dotColor: Color) {
+    val colors = LocalNutriColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+        }
+        Text("$pct ($grams)", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 private fun calculateStreak(loggedDatesIso: List<String>): Int {

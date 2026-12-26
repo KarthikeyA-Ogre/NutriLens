@@ -62,6 +62,7 @@ fun ProfileScreen(
     themeMode: ThemeMode,
     weightUnit: WeightUnit,
     customGeminiApiKey: String,
+    selectedGeminiModel: String,
     isTestingGemini: Boolean,
     geminiTestResult: GeminiConnectionTestResult?,
     hazeState: HazeState?,
@@ -69,6 +70,7 @@ fun ProfileScreen(
     onThemeChange: (ThemeMode) -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
+    onSelectGeminiModel: (String) -> Unit,
     onTestGemini: () -> Unit,
     onExportCsv: () -> Unit,
     onClearAllData: () -> Unit
@@ -76,6 +78,7 @@ fun ProfileScreen(
     val colors = LocalNutriColors.current
     var showClearDialog by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(customGeminiApiKey) { mutableStateOf(customGeminiApiKey) }
+    var modelDraft by remember(selectedGeminiModel) { mutableStateOf(selectedGeminiModel) }
 
     LazyColumn(
         modifier = Modifier
@@ -219,8 +222,83 @@ fun ProfileScreen(
                             Text("Clear", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                         }
                     }
+                    // Gemini Model Selector (Balanced, Flagship, Pro, Fast + Custom ID)
+                    Text("AI Model", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Constants.GEMINI_MODEL_OPTIONS.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                pair.forEach { option ->
+                                    val isSelected = selectedGeminiModel.equals(option.id, ignoreCase = true)
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                                else Color.Transparent
+                                            )
+                                            .border(
+                                                width = 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary
+                                                else colors.textTertiary.copy(alpha = 0.30f),
+                                                shape = RoundedCornerShape(14.dp)
+                                            )
+                                            .clickable {
+                                                modelDraft = option.id
+                                                onSelectGeminiModel(option.id)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 9.dp)
+                                    ) {
+                                        Column {
+                                            Text(
+                                                text = option.label,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else colors.textPrimary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                text = option.badge,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.textTertiary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = modelDraft,
+                            onValueChange = { modelDraft = it },
+                            label = { Text("Custom model ID") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = colors.textTertiary.copy(alpha = 0.35f)
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        GlassButton(
+                            onClick = { onSelectGeminiModel(modelDraft) },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                            modifier = Modifier
+                        ) {
+                            Text("Use", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                        }
+                    }
                     Text(
-                        "Model: ${Constants.GEMINI_MODEL} (with automatic fallbacks)",
+                        "Active: $selectedGeminiModel (with automatic fallbacks)",
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textTertiary
                     )

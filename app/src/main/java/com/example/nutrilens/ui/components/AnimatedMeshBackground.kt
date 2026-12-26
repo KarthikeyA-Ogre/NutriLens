@@ -20,37 +20,40 @@ import com.example.nutrilens.ui.theme.LocalNutriColors
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Monochrome silk-light ambient backdrop designed to refract crisply through Haze Liquid Glass.
+ */
 @Composable
 fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
     val colors = LocalNutriColors.current
-    val transition = rememberInfiniteTransition(label = "mesh_bg")
+    val transition = rememberInfiniteTransition(label = "liquid_mesh_bg")
 
     val t1 by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 18000, easing = LinearEasing),
+            animation = tween(durationMillis = 19000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "blob1"
+        label = "orb1"
     )
     val t2 by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24000, easing = LinearEasing),
+            animation = tween(durationMillis = 25000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "blob2"
+        label = "orb2"
     )
     val t3 by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 21000, easing = LinearEasing),
+            animation = tween(durationMillis = 22000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "blob3"
+        label = "orb3"
     )
 
     Box(
@@ -62,45 +65,36 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
             val w = size.width
             val h = size.height
 
-            val c1 = Offset(
-                x = w * (0.25f + 0.14f * cos(t1)),
-                y = h * (0.18f + 0.10f * sin(t1))
-            )
-            val c2 = Offset(
-                x = w * (0.78f + 0.12f * sin(t2)),
-                y = h * (0.45f + 0.14f * cos(t2))
-            )
-            val c3 = Offset(
-                x = w * (0.35f + 0.18f * cos(t3 + 1.2f)),
-                y = h * (0.82f + 0.10f * sin(t3 + 0.6f))
-            )
+            // Strong crisp tonal gradients so glass edges visibly refract light like iOS 26
+            val c1 = Offset(w * (0.20f + 0.16f * cos(t1)), h * (0.14f + 0.09f * sin(t1)))
+            val c2 = Offset(w * (0.86f + 0.12f * sin(t2)), h * (0.42f + 0.15f * cos(t2)))
+            val c3 = Offset(w * (0.30f + 0.20f * cos(t3 + 1.1f)), h * (0.84f + 0.09f * sin(t3 + 0.5f)))
+            val c4 = Offset(w * (0.72f + 0.10f * cos(t1 + 2.4f)), h * (0.18f + 0.12f * sin(t2 + 1.5f)))
+
+            val orb1Color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.14f)
+            val orb2Color = if (colors.isDark) Color(0xFF94A3B8).copy(alpha = 0.22f) else Color(0xFF3F3F46).copy(alpha = 0.16f)
+            val orb3Color = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.90f)
+            val orb4Color = if (colors.isDark) Color(0xFF52525B).copy(alpha = 0.34f) else Color(0xFF71717A).copy(alpha = 0.14f)
 
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.blob1, Color.Transparent),
-                    center = c1,
-                    radius = w * 0.85f
-                ),
-                radius = w * 0.85f,
+                brush = Brush.radialGradient(listOf(orb1Color, Color.Transparent), center = c1, radius = w * 0.72f),
+                radius = w * 0.72f,
                 center = c1
             )
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.blob2, Color.Transparent),
-                    center = c2,
-                    radius = w * 0.80f
-                ),
-                radius = w * 0.80f,
+                brush = Brush.radialGradient(listOf(orb2Color, Color.Transparent), center = c2, radius = w * 0.78f),
+                radius = w * 0.78f,
                 center = c2
             )
             drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(colors.blob3, Color.Transparent),
-                    center = c3,
-                    radius = w * 0.78f
-                ),
-                radius = w * 0.78f,
+                brush = Brush.radialGradient(listOf(orb3Color, Color.Transparent), center = c3, radius = w * 0.74f),
+                radius = w * 0.74f,
                 center = c3
+            )
+            drawCircle(
+                brush = Brush.radialGradient(listOf(orb4Color, Color.Transparent), center = c4, radius = w * 0.60f),
+                radius = w * 0.60f,
+                center = c4
             )
         }
     }

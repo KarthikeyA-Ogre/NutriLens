@@ -78,6 +78,9 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
     val weightUnit by vm.weightUnit.collectAsStateWithLifecycle()
     val customGeminiApiKey by vm.customGeminiApiKey.collectAsStateWithLifecycle()
+    val selectedGeminiModel by vm.selectedGeminiModel.collectAsStateWithLifecycle()
+    val exerciseMap by vm.exerciseKcalByDate.collectAsStateWithLifecycle()
+    val favoriteMeals by vm.favoriteMeals.collectAsStateWithLifecycle()
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
@@ -125,10 +128,19 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     profile = profile,
                     foodLogs = todayLogs,
                     waterMl = waterMl,
+                    exerciseBurnedKcal = exerciseMap[selectedDate] ?: 0,
+                    favoriteMeals = favoriteMeals,
                     hazeState = hazeState,
                     onDeleteFoodLog = vm::deleteFoodLog,
+                    onToggleFavorite = vm::toggleFavoriteFromLog,
                     onAddWater = vm::addWater,
                     onUndoWater = vm::undoWater,
+                    onAddExercise = vm::addExerciseCalories,
+                    onResetExercise = vm::resetExerciseCalories,
+                    onRelogFavorite = { fav ->
+                        vm.relogFavorite(fav)
+                        Toast.makeText(context, "Logged ${fav.name}", Toast.LENGTH_SHORT).show()
+                    },
                     onQuickAdd = { name, meal, kcal -> vm.quickAddCalories(name, meal, kcal) },
                     onCopyYesterday = {
                         vm.copyPreviousDayMeals { count ->
@@ -170,6 +182,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     themeMode = themeMode,
                     weightUnit = weightUnit,
                     customGeminiApiKey = customGeminiApiKey,
+                    selectedGeminiModel = selectedGeminiModel,
                     isTestingGemini = isTestingGemini,
                     geminiTestResult = geminiTestResult,
                     hazeState = hazeState,
@@ -177,6 +190,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onThemeChange = vm::setThemeMode,
                     onUnitChange = vm::setWeightUnit,
                     onSaveCustomApiKey = vm::setCustomGeminiApiKey,
+                    onSelectGeminiModel = vm::setSelectedGeminiModel,
                     onTestGemini = vm::testGeminiConnection,
                     onExportCsv = {
                         val csv = vm.buildDiaryCsv()

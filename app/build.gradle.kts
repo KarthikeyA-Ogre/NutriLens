@@ -88,10 +88,11 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
 
-    // Haze (Liquid Glass backdrop blur)
+    // Haze (Liquid Glass backdrop blur & refraction)
     implementation(libs.haze)
     implementation(libs.haze.blur)
     implementation(libs.haze.blur.materials)
+    implementation(libs.haze.glass)
 
     // Networking & JSON
     implementation(libs.okhttp)

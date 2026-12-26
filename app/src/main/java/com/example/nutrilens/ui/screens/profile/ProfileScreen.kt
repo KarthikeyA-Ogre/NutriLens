@@ -6,7 +6,12 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -115,9 +120,12 @@ fun ProfileScreen(
     onClearAllData: () -> Unit
 ) {
     val colors = LocalNutriColors.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var showClearDialog by remember { mutableStateOf(false) }
     var showAdvancedAppearance by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(customGeminiApiKey) { mutableStateOf(customGeminiApiKey) }
+    var apiKeySavedNotice by remember { mutableStateOf<String?>(null) }
     var modelDraft by remember(selectedGeminiModel) { mutableStateOf(selectedGeminiModel) }
 
     LazyColumn(
@@ -561,11 +569,29 @@ fun ProfileScreen(
                     }
                     OutlinedTextField(
                         value = apiKeyDraft,
-                        onValueChange = { apiKeyDraft = it },
+                        onValueChange = {
+                            apiKeyDraft = it
+                            apiKeySavedNotice = null
+                        },
                         label = { Text("Custom Gemini API Key (optional)") },
                         placeholder = { Text("Paste key from Google AI Studio") },
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                val cleaned = apiKeyDraft.trim()
+                                apiKeyDraft = cleaned
+                                onSaveCustomApiKey(cleaned)
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                apiKeySavedNotice = if (cleaned.isNotEmpty()) {
+                                    "Key saved. Tap Test Gemini connection to verify."
+                                } else {
+                                    "Cleared — using default key."
+                                }
+                            }
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = colors.textPrimary,
@@ -580,7 +606,18 @@ fun ProfileScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         GlassButton(
-                            onClick = { onSaveCustomApiKey(apiKeyDraft) },
+                            onClick = {
+                                val cleaned = apiKeyDraft.trim()
+                                apiKeyDraft = cleaned
+                                onSaveCustomApiKey(cleaned)
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                apiKeySavedNotice = if (cleaned.isNotEmpty()) {
+                                    "Key saved. Tap Test Gemini connection to verify."
+                                } else {
+                                    "Cleared — using default key."
+                                }
+                            },
                             contentPadding = PaddingValues(vertical = 10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
@@ -590,13 +627,23 @@ fun ProfileScreen(
                             onClick = {
                                 apiKeyDraft = ""
                                 onSaveCustomApiKey("")
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                                apiKeySavedNotice = "Cleared — using default key."
                             },
-                            enabled = customGeminiApiKey.isNotBlank(),
+                            enabled = customGeminiApiKey.isNotBlank() || apiKeyDraft.isNotBlank(),
                             contentPadding = PaddingValues(vertical = 10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Clear", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                         }
+                    }
+                    if (!apiKeySavedNotice.isNullOrBlank()) {
+                        Text(
+                            text = apiKeySavedNotice!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textPrimary
+                        )
                     }
                     // Gemini Model Selector (Balanced, Flagship, Pro, Fast + Custom ID)
                     Text("AI Model", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
@@ -656,6 +703,14 @@ fun ProfileScreen(
                             onValueChange = { modelDraft = it },
                             label = { Text("Custom model ID") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    onSelectGeminiModel(modelDraft)
+                                    focusManager.clearFocus()
+                                    keyboardController?.hide()
+                                }
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = colors.textPrimary,
@@ -666,7 +721,11 @@ fun ProfileScreen(
                             modifier = Modifier.weight(1f)
                         )
                         GlassButton(
-                            onClick = { onSelectGeminiModel(modelDraft) },
+                            onClick = {
+                                onSelectGeminiModel(modelDraft)
+                                focusManager.clearFocus()
+                                keyboardController?.hide()
+                            },
                             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 15.dp)
                         ) {
                             Text("Use", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
@@ -678,7 +737,11 @@ fun ProfileScreen(
                         color = colors.textTertiary
                     )
                     GlassButton(
-                        onClick = onTestGemini,
+                        onClick = {
+                            focusManager.clearFocus()
+                            keyboardController?.hide()
+                            onTestGemini()
+                        },
                         enabled = !isTestingGemini,
                         tintColor = if (colors.isDark) Color.White else Color(0xFF09090B),
                         modifier = Modifier.fillMaxWidth()

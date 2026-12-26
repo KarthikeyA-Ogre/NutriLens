@@ -51,7 +51,12 @@ class GeminiApiService(
     }
 
     fun setSelectedModel(model: String) {
-        selectedModel = model.trim().ifBlank { Constants.GEMINI_MODEL }
+        val cleaned = model.trim()
+        selectedModel = if (cleaned.isBlank() || cleaned.equals("gemini-3.8-flash", ignoreCase = true)) {
+            Constants.GEMINI_MODEL
+        } else {
+            cleaned
+        }
     }
 
     private fun resolveApiKey(): String =

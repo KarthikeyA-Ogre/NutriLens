@@ -1,7 +1,11 @@
 package com.example.nutrilens.ui.screens.home
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,6 +85,7 @@ import java.io.File
 import java.util.Calendar
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     selectedDateIso: String,
@@ -105,13 +110,17 @@ fun HomeScreen(
     onRelogFavorite: (com.example.nutrilens.data.preferences.SavedMealTemplate) -> Unit,
     onQuickAdd: (String, MealType, Int) -> Unit,
     onCopyYesterday: () -> Unit,
-    onOpenScan: () -> Unit
+    onOpenScan: () -> Unit,
+    onOpenManualScan: (MealType) -> Unit = { onOpenScan() }
 ) {
     val colors = LocalNutriColors.current
     val totals = NutritionCalculator.sumFoodLogs(foodLogs)
     val netCalories = (totals.calories.roundToInt() - exerciseBurnedKcal).coerceAtLeast(0)
     var showQuickAddDialog by remember { mutableStateOf(false) }
     var showCityDialog by remember { mutableStateOf(false) }
+    var showCustomExerciseDialog by remember { mutableStateOf(false) }
+    var showCustomWaterDialog by remember { mutableStateOf(false) }
+    val view = LocalView.current
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -342,20 +351,35 @@ fun HomeScreen(
             }
         }
 
-        // Water Tracker Card
+        // Water Tracker Card (hold card for custom ml)
         item {
             WaterTrackerCard(
                 waterMl = waterMl,
                 goalMl = profile.waterGoalMl,
                 hazeState = hazeState,
                 onAdd = { onAddWater(Constants.WATER_STEP_ML) },
-                onUndo = onUndoWater
+                onUndo = onUndoWater,
+                onLongPress = {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                    showCustomWaterDialog = true
+                }
             )
         }
 
-        // Exercise / Calories Burned Card
+        // Exercise / Calories Burned Card (hold card for custom burned calories)
         item {
-            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+            GlassCard(
+                hazeState = hazeState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                            showCustomExerciseDialog = true
+                        }
+                    )
+            ) {
                 val tint = if (colors.isDark) Color.White else Color(0xFF09090B)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -364,7 +388,8 @@ fun HomeScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
                         Box(
                             modifier = Modifier
@@ -377,17 +402,25 @@ fun HomeScreen(
                         }
                         Column {
                             Text("Exercise Burned", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                            Text("-$exerciseBurnedKcal kcal • Eaten ${totals.calories.roundToInt()}", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text(
+                                text = "$exerciseBurnedKcal kcal burned • Hold for custom",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (exerciseBurnedKcal > 0) {
-                            IconButton(
-                                onClick = onResetExercise,
+                            Box(
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(32.dp)
                                     .clip(CircleShape)
-                                    .background(colors.textTertiary.copy(alpha = 0.16f))
+                                    .background(colors.textTertiary.copy(alpha = 0.18f))
+                                    .clickable(onClick = onResetExercise),
+                                contentAlignment = Alignment.Center
                             ) {
                                 Icon(Icons.Rounded.Remove, contentDescription = "Reset workout", tint = colors.textPrimary, modifier = Modifier.size(16.dp))
                             }
@@ -456,7 +489,11 @@ fun HomeScreen(
                     hazeState = hazeState,
                     onDelete = onDeleteFoodLog,
                     onToggleFavorite = onToggleFavorite,
-                    onAddClick = onOpenScan
+                    onAddClick = onOpenScan,
+                    onLongPressManual = {
+                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        onOpenManualScan(meal)
+                    }
                 )
             }
         }
@@ -522,6 +559,72 @@ fun HomeScreen(
                         showCityDialog = false
                     }
                 ) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showCustomExerciseDialog) {
+        var burnText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCustomExerciseDialog = false },
+            title = { Text("Add Burned Calories") },
+            text = {
+                OutlinedTextField(
+                    value = burnText,
+                    onValueChange = { value -> burnText = value.filter { it.isDigit() } },
+                    label = { Text("Calories burned (kcal)") },
+                    placeholder = { Text("e.g. 420") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = burnText.toIntOrNull()?.coerceAtLeast(1)
+                        if (parsed != null) {
+                            onAddExercise(parsed)
+                        }
+                        showCustomExerciseDialog = false
+                    }
+                ) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomExerciseDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    if (showCustomWaterDialog) {
+        var waterText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCustomWaterDialog = false },
+            title = { Text("Add Water") },
+            text = {
+                OutlinedTextField(
+                    value = waterText,
+                    onValueChange = { value -> waterText = value.filter { it.isDigit() } },
+                    label = { Text("Amount (ml)") },
+                    placeholder = { Text("e.g. 500") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val parsed = waterText.toIntOrNull()?.coerceAtLeast(1)
+                        if (parsed != null) {
+                            onAddWater(parsed)
+                        }
+                        showCustomWaterDialog = false
+                    }
+                ) { Text("Add") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCustomWaterDialog = false }) { Text("Cancel") }
             }
         )
     }
@@ -610,19 +713,26 @@ private fun SummaryStat(label: String, value: String, unit: String) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WaterTrackerCard(
     waterMl: Int,
     goalMl: Int,
     hazeState: HazeState?,
     onAdd: () -> Unit,
-    onUndo: () -> Unit
+    onUndo: () -> Unit,
+    onLongPress: () -> Unit = {}
 ) {
     val colors = LocalNutriColors.current
     val progress = (waterMl.toFloat() / goalMl.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
 
     val waterTint = if (colors.isDark) Color(0xFFFFFFFF) else Color(0xFF09090B)
-    GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+    GlassCard(
+        hazeState = hazeState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -631,7 +741,8 @@ private fun WaterTrackerCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
                     Box(
                         modifier = Modifier
@@ -645,31 +756,47 @@ private fun WaterTrackerCard(
                     Column {
                         Text("Water Intake", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Text(
-                            "$waterMl / $goalMl ml",
-                            style = MaterialTheme.typography.labelMedium,
+                            "$waterMl / $goalMl ml • Hold for custom",
+                            style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary
                         )
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    IconButton(
-                        onClick = onUndo,
-                        enabled = waterMl > 0,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(colors.textTertiary.copy(alpha = 0.16f))
+                            .background(
+                                colors.textTertiary.copy(alpha = if (waterMl > 0) 0.22f else 0.10f)
+                            )
+                            .clickable(enabled = waterMl > 0, onClick = onUndo),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Remove water", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Remove,
+                            contentDescription = "Remove water",
+                            tint = colors.textPrimary.copy(alpha = if (waterMl > 0) 1f else 0.35f),
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    IconButton(
-                        onClick = onAdd,
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
-                            .background(waterTint.copy(alpha = 0.18f))
+                            .background(waterTint.copy(alpha = 0.20f))
+                            .clickable(onClick = onAdd),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Add 250 ml", tint = waterTint, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = "Add 250 ml",
+                            tint = waterTint,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
@@ -693,6 +820,7 @@ private fun WaterTrackerCard(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MealSectionCard(
     mealType: MealType,
@@ -702,21 +830,27 @@ private fun MealSectionCard(
     hazeState: HazeState?,
     onDelete: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
-    onAddClick: () -> Unit
+    onAddClick: () -> Unit,
+    onLongPressManual: () -> Unit = {}
 ) {
     val colors = LocalNutriColors.current
 
-    GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+    GlassCard(
+        hazeState = hazeState,
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = {}, onLongClick = onLongPressManual)
+    ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(mealType.label, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
                     Text(
-                        text = if (logs.isEmpty()) "No items logged" else "${totals.calories.roundToInt()} kcal • ${logs.size} item${if (logs.size == 1) "" else "s"}",
+                        text = if (logs.isEmpty()) "No items • Hold for manual" else "${totals.calories.roundToInt()} kcal • ${logs.size} item${if (logs.size == 1) "" else "s"}",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
@@ -725,7 +859,10 @@ private fun MealSectionCard(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
-                        .clickable(onClick = onAddClick)
+                        .combinedClickable(
+                            onClick = onAddClick,
+                            onLongClick = onLongPressManual
+                        )
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
                     Text(

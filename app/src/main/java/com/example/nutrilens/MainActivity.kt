@@ -116,8 +116,10 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val context = LocalContext.current
     val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
 
+    var scanInitialMode by remember { mutableStateOf(ScanMode.FOOD) }
     val navigateTab: (String) -> Unit = { route ->
         if (route == Routes.SCAN) {
+            scanInitialMode = ScanMode.FOOD
             navController.navigate(Routes.SCAN)
         } else {
             navController.navigate(route) {
@@ -253,7 +255,15 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                             Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
                     },
-                    onOpenScan = { navController.navigate(Routes.SCAN) }
+                    onOpenScan = {
+                        scanInitialMode = ScanMode.FOOD
+                        navController.navigate(Routes.SCAN)
+                    },
+                    onOpenManualScan = { meal ->
+                        vm.setDraftMealType(meal)
+                        scanInitialMode = ScanMode.MANUAL
+                        navController.navigate(Routes.SCAN)
+                    }
                 )
             }
 
@@ -276,7 +286,10 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     hazeState = hazeState,
                     onUpdateLog = vm::updateFoodLog,
                     onDeleteLog = vm::deleteFoodLog,
-                    onOpenManualAdd = { navController.navigate(Routes.SCAN) }
+                    onOpenManualAdd = {
+                        scanInitialMode = ScanMode.MANUAL
+                        navController.navigate(Routes.SCAN)
+                    }
                 )
             }
 
@@ -340,7 +353,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
 
             composable(Routes.SCAN) {
                 ScanScreen(
-                    initialMode = ScanMode.FOOD,
+                    initialMode = scanInitialMode,
                     isAnalyzing = scanState.isAnalyzing,
                     error = scanState.error,
                     draftItems = scanState.draftItems,

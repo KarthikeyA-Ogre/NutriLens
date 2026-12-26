@@ -103,7 +103,14 @@ class UserPreferences(private val context: Context) {
         .map { it[Keys.CUSTOM_GEMINI_API_KEY] ?: "" }
 
     val selectedGeminiModel: Flow<String> = context.dataStore.data
-        .map { it[Keys.SELECTED_GEMINI_MODEL]?.takeIf(String::isNotBlank) ?: Constants.GEMINI_MODEL }
+        .map {
+            val saved = it[Keys.SELECTED_GEMINI_MODEL]
+            if (saved.isNullOrBlank() || saved.equals("gemini-3.8-flash", ignoreCase = true)) {
+                Constants.GEMINI_MODEL
+            } else {
+                saved
+            }
+        }
 
     val exerciseKcalByDate: Flow<Map<String, Int>> = context.dataStore.data
         .map { prefs ->

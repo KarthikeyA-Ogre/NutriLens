@@ -3,6 +3,7 @@ package com.example.nutrilens.di
 import android.content.Context
 import com.example.nutrilens.data.local.NutriLensDatabase
 import com.example.nutrilens.data.preferences.UserPreferences
+import com.example.nutrilens.data.remote.FirebaseSyncService
 import com.example.nutrilens.data.remote.GeminiApiService
 import com.example.nutrilens.data.remote.OpenFoodFactsService
 import com.example.nutrilens.data.repository.NutriLensRepository
@@ -27,4 +28,6 @@ class AppContainer(context: Context) {
     val geminiApiService: GeminiApiService by lazy { GeminiApiService(okHttpClient) }
 
     val openFoodFactsService: OpenFoodFactsService by lazy { OpenFoodFactsService(okHttpClient) }
+
+    val firebaseSyncService: FirebaseSyncService by lazy { FirebaseSyncService() }
 }

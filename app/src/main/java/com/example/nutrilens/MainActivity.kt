@@ -24,6 +24,7 @@ import com.example.nutrilens.ui.NutriLensViewModel
 import com.example.nutrilens.ui.components.AnimatedMeshBackground
 import com.example.nutrilens.ui.components.FloatingGlassBottomBar
 import com.example.nutrilens.ui.navigation.Routes
+import com.example.nutrilens.ui.screens.auth.AuthScreen
 import com.example.nutrilens.ui.screens.home.HomeScreen
 import com.example.nutrilens.ui.screens.log.LogScreen
 import com.example.nutrilens.ui.screens.onboarding.OnboardingScreen
@@ -84,6 +85,12 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
+    val currentUser by vm.currentUser.collectAsStateWithLifecycle()
+    val authLoading by vm.authLoading.collectAsStateWithLifecycle()
+    val authError by vm.authError.collectAsStateWithLifecycle()
+    val authStatus by vm.authStatus.collectAsStateWithLifecycle()
+    val isSyncingCloud by vm.isSyncingCloud.collectAsStateWithLifecycle()
+    val syncMessage by vm.syncMessage.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
@@ -118,6 +125,23 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                             popUpTo(0) { inclusive = true }
                         }
                     }
+                )
+            }
+
+            composable(Routes.AUTH) {
+                AuthScreen(
+                    isLoading = authLoading,
+                    errorMessage = authError,
+                    statusMessage = authStatus,
+                    hazeState = hazeState,
+                    onBack = { navController.popBackStack() },
+                    onSignIn = { email, password ->
+                        vm.signInWithEmail(email, password) { navController.popBackStack() }
+                    },
+                    onSignUp = { email, password ->
+                        vm.signUpWithEmail(email, password) { navController.popBackStack() }
+                    },
+                    onResetPassword = vm::resetPassword
                 )
             }
 
@@ -183,10 +207,17 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     weightUnit = weightUnit,
                     customGeminiApiKey = customGeminiApiKey,
                     selectedGeminiModel = selectedGeminiModel,
+                    signedInEmail = currentUser?.email,
+                    isSyncingCloud = isSyncingCloud,
+                    syncMessage = syncMessage,
                     isTestingGemini = isTestingGemini,
                     geminiTestResult = geminiTestResult,
                     hazeState = hazeState,
                     onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
+                    onOpenAuth = { navController.navigate(Routes.AUTH) },
+                    onSignOut = vm::signOut,
+                    onSyncCloud = vm::syncNowToCloud,
+                    onRestoreCloud = vm::restoreFromCloud,
                     onThemeChange = vm::setThemeMode,
                     onUnitChange = vm::setWeightUnit,
                     onSaveCustomApiKey = vm::setCustomGeminiApiKey,

@@ -17,8 +17,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
@@ -63,10 +67,17 @@ fun ProfileScreen(
     weightUnit: WeightUnit,
     customGeminiApiKey: String,
     selectedGeminiModel: String,
+    signedInEmail: String?,
+    isSyncingCloud: Boolean,
+    syncMessage: String?,
     isTestingGemini: Boolean,
     geminiTestResult: GeminiConnectionTestResult?,
     hazeState: HazeState?,
     onEditProfile: () -> Unit,
+    onOpenAuth: () -> Unit,
+    onSignOut: () -> Unit,
+    onSyncCloud: () -> Unit,
+    onRestoreCloud: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
@@ -126,6 +137,93 @@ fun ProfileScreen(
                         ProfileStat("Protein", "${profile.proteinGoalG.toInt()}g")
                         ProfileStat("Carbs", "${profile.carbsGoalG.toInt()}g")
                         ProfileStat("Fat", "${profile.fatGoalG.toInt()}g")
+                    }
+                }
+            }
+        }
+
+        // Account & Cloud Sync Card (Firebase)
+        item {
+            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (signedInEmail != null) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                            contentDescription = null,
+                            tint = colors.textPrimary
+                        )
+                        Column {
+                            Text("Account & Cloud Sync", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text(
+                                text = signedInEmail ?: "Not signed in • Local-only mode",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    if (signedInEmail == null) {
+                        GlassButton(
+                            onClick = onOpenAuth,
+                            hazeState = hazeState,
+                            tintColor = if (colors.isDark) Color.White else Color(0xFF09090B),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Sign In / Create Account",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (colors.isDark) Color(0xFF09090B) else Color.White
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            GlassButton(
+                                onClick = onSyncCloud,
+                                enabled = !isSyncingCloud,
+                                hazeState = hazeState,
+                                tintColor = if (colors.isDark) Color.White else Color(0xFF09090B),
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.CloudUpload, contentDescription = null, tint = if (colors.isDark) Color(0xFF09090B) else Color.White, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Backup", style = MaterialTheme.typography.labelLarge, color = if (colors.isDark) Color(0xFF09090B) else Color.White)
+                            }
+                            GlassButton(
+                                onClick = onRestoreCloud,
+                                enabled = !isSyncingCloud,
+                                hazeState = hazeState,
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Restore", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                            }
+                        }
+                        if (isSyncingCloud) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.textPrimary)
+                        }
+                        GlassButton(
+                            onClick = onSignOut,
+                            hazeState = hazeState,
+                            contentPadding = PaddingValues(vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Sign Out", style = MaterialTheme.typography.labelLarge, color = colors.textSecondary)
+                        }
+                    }
+
+                    if (!syncMessage.isNullOrBlank()) {
+                        Text(syncMessage, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
                     }
                 }
             }

@@ -124,6 +124,23 @@ class NutriLensViewModel(
     private val _geminiTestResult = MutableStateFlow<GeminiConnectionTestResult?>(null)
     val geminiTestResult: StateFlow<GeminiConnectionTestResult?> = _geminiTestResult.asStateFlow()
 
+    val currentUser = container.firebaseSyncService.currentUser
+
+    private val _authLoading = MutableStateFlow(false)
+    val authLoading: StateFlow<Boolean> = _authLoading.asStateFlow()
+
+    private val _authError = MutableStateFlow<String?>(null)
+    val authError: StateFlow<String?> = _authError.asStateFlow()
+
+    private val _authStatus = MutableStateFlow<String?>(null)
+    val authStatus: StateFlow<String?> = _authStatus.asStateFlow()
+
+    private val _isSyncingCloud = MutableStateFlow(false)
+    val isSyncingCloud: StateFlow<Boolean> = _isSyncingCloud.asStateFlow()
+
+    private val _syncMessage = MutableStateFlow<String?>(null)
+    val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
+
     fun shiftDate(delta: Long) {
         _selectedDateIso.value = DateUtils.shiftDays(_selectedDateIso.value, delta)
     }
@@ -446,7 +463,110 @@ class NutriLensViewModel(
             repo.clearAllData()
             prefs.clear()
             _geminiTestResult.value = null
+            _syncMessage.value = null
             onCleared()
+        }
+    }
+
+    fun signInWithEmail(email: String, password: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            _authStatus.value = null
+            container.firebaseSyncService.signInWithEmail(email, password).fold(
+                onSuccess = {
+                    _authLoading.value = false
+                    _syncMessage.value = "Signed in as ${it.email}"
+                    onSuccess()
+                },
+                onFailure = { ex ->
+                    _authLoading.value = false
+                    _authError.value = ex.message ?: "Sign-in failed. Check email/password and Firebase Auth settings."
+                }
+            )
+        }
+    }
+
+    fun signUpWithEmail(email: String, password: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            _authStatus.value = null
+            container.firebaseSyncService.signUpWithEmail(email, password).fold(
+                onSuccess = {
+                    _authLoading.value = false
+                    _syncMessage.value = "Account created for ${it.email}"
+                    onSuccess()
+                },
+                onFailure = { ex ->
+                    _authLoading.value = false
+                    _authError.value = ex.message ?: "Could not create account."
+                }
+            )
+        }
+    }
+
+    fun resetPassword(email: String) {
+        viewModelScope.launch {
+            _authLoading.value = true
+            _authError.value = null
+            container.firebaseSyncService.sendPasswordReset(email).fold(
+                onSuccess = {
+                    _authLoading.value = false
+                    _authStatus.value = "Password reset email sent to $email"
+                },
+                onFailure = { ex ->
+                    _authLoading.value = false
+                    _authError.value = ex.message ?: "Failed to send reset email."
+                }
+            )
+        }
+    }
+
+    fun signOut() {
+        container.firebaseSyncService.signOut()
+        _syncMessage.value = "Signed out (local data preserved)"
+    }
+
+    fun syncNowToCloud() {
+        viewModelScope.launch {
+            _isSyncingCloud.value = true
+            _syncMessage.value = null
+            container.firebaseSyncService.syncToCloud(
+                profile = userProfile.value,
+                foodLogs = allFoodLogs.value,
+                weightLogs = weightLogs.value,
+                exerciseByDate = exerciseKcalByDate.value,
+                todayDateIso = _selectedDateIso.value,
+                todayWaterMl = waterForSelectedDate.value
+            ).fold(
+                onSuccess = { msg -> _syncMessage.value = msg },
+                onFailure = { ex -> _syncMessage.value = "Sync failed: ${ex.message ?: "Check Firestore setup"}" }
+            )
+            _isSyncingCloud.value = false
+        }
+    }
+
+    fun restoreFromCloud() {
+        viewModelScope.launch {
+            _isSyncingCloud.value = true
+            _syncMessage.value = null
+            container.firebaseSyncService.pullFromCloud().fold(
+                onSuccess = { snapshot ->
+                    snapshot.profile?.let { repo.saveUserProfile(it) }
+                    if (snapshot.foodLogs.isNotEmpty()) repo.addFoodLogs(snapshot.foodLogs)
+                    snapshot.weightLogs.forEach { repo.addWeightLog(it.date, it.weightKg, it.note) }
+                    snapshot.exerciseByDate.forEach { (date, kcal) ->
+                        prefs.resetExerciseCalories(date)
+                        prefs.addExerciseCalories(date, kcal)
+                    }
+                    _syncMessage.value = "Restored ${snapshot.foodLogs.size} meals & ${snapshot.weightLogs.size} weight entries."
+                },
+                onFailure = { ex ->
+                    _syncMessage.value = "Restore failed: ${ex.message ?: "Check connection"}"
+                }
+            )
+            _isSyncingCloud.value = false
         }
     }
 

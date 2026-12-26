@@ -91,7 +91,9 @@ fun HomeScreen(
     exerciseBurnedKcal: Int,
     favoriteMeals: List<com.example.nutrilens.data.preferences.SavedMealTemplate>,
     weather: LocalWeather?,
+    weatherCity: String,
     hazeState: HazeState?,
+    onSetWeatherCity: (String) -> Unit,
     onDeleteFoodLog: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddWater: (Int) -> Unit,
@@ -107,6 +109,7 @@ fun HomeScreen(
     val totals = NutritionCalculator.sumFoodLogs(foodLogs)
     val netCalories = (totals.calories.roundToInt() - exerciseBurnedKcal).coerceAtLeast(0)
     var showQuickAddDialog by remember { mutableStateOf(false) }
+    var showCityDialog by remember { mutableStateOf(false) }
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
         in 12..16 -> "Good afternoon"
@@ -152,13 +155,15 @@ fun HomeScreen(
             }
         }
 
-        // Compact monochrome Weather & Hydration Tip strip
+        // Compact monochrome Weather & Hydration Tip strip (tap to set exact city)
         if (weather != null) {
             item {
                 GlassCard(
                     hazeState = hazeState,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCityDialog = true }
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -178,7 +183,7 @@ fun HomeScreen(
                                     color = colors.textPrimary
                                 )
                                 Text(
-                                    text = weather.hydrationTip,
+                                    text = "${weather.hydrationTip} (tap to change city)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = colors.textSecondary
                                 )
@@ -439,6 +444,34 @@ fun HomeScreen(
             onConfirm = { name, meal, kcal ->
                 onQuickAdd(name, meal, kcal)
                 showQuickAddDialog = false
+            }
+        )
+    }
+
+    if (showCityDialog) {
+        var cityDraft by remember(weatherCity) { mutableStateOf(weatherCity.ifBlank { weather?.city.orEmpty() }) }
+        AlertDialog(
+            onDismissRequest = { showCityDialog = false },
+            title = { Text("Set Weather City") },
+            text = {
+                OutlinedTextField(
+                    value = cityDraft,
+                    onValueChange = { cityDraft = it },
+                    label = { Text("Your city or town") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetWeatherCity(cityDraft)
+                        showCityDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCityDialog = false }) { Text("Cancel") }
             }
         )
     }

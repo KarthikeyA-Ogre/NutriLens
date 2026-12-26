@@ -147,13 +147,28 @@ class NutriLensViewModel(
     private val _weather = MutableStateFlow<com.example.nutrilens.data.remote.LocalWeather?>(null)
     val weather: StateFlow<com.example.nutrilens.data.remote.LocalWeather?> = _weather.asStateFlow()
 
+    val weatherCity: StateFlow<String> = prefs.weatherCity
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
     init {
-        refreshWeather()
+        viewModelScope.launch {
+            prefs.weatherCity.collect { city ->
+                _weather.value = container.weatherService.fetchCurrentWeather(city)
+            }
+        }
+    }
+
+    fun setWeatherCity(city: String) {
+        viewModelScope.launch {
+            val cleaned = city.trim()
+            prefs.setWeatherCity(cleaned)
+            _weather.value = container.weatherService.fetchCurrentWeather(cleaned)
+        }
     }
 
     fun refreshWeather() {
         viewModelScope.launch {
-            _weather.value = container.weatherService.fetchCurrentWeather()
+            _weather.value = container.weatherService.fetchCurrentWeather(weatherCity.value)
         }
     }
 

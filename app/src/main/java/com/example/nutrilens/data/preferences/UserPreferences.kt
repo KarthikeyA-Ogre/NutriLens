@@ -57,6 +57,7 @@ class UserPreferences(private val context: Context) {
         val SELECTED_GEMINI_MODEL = stringPreferencesKey("selected_gemini_model")
         val EXERCISE_KCAL_MAP_JSON = stringPreferencesKey("exercise_kcal_map_json")
         val FAVORITE_MEALS_JSON = stringPreferencesKey("favorite_meals_json")
+        val WEATHER_CITY = stringPreferencesKey("weather_city")
     }
 
     val onboardingCompleted: Flow<Boolean> = context.dataStore.data
@@ -115,6 +116,9 @@ class UserPreferences(private val context: Context) {
             val raw = prefs[Keys.FAVORITE_MEALS_JSON] ?: return@map emptyList()
             runCatching { json.decodeFromString<List<SavedMealTemplate>>(raw) }.getOrDefault(emptyList())
         }
+
+    val weatherCity: Flow<String> = context.dataStore.data
+        .map { it[Keys.WEATHER_CITY] ?: "" }
 
     suspend fun setOnboardingCompleted(completed: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
@@ -238,6 +242,10 @@ class UserPreferences(private val context: Context) {
             }
             prefs[Keys.FAVORITE_MEALS_JSON] = json.encodeToString(current)
         }
+    }
+
+    suspend fun setWeatherCity(city: String) {
+        context.dataStore.edit { it[Keys.WEATHER_CITY] = city.trim() }
     }
 
     suspend fun clear() {

@@ -6,6 +6,12 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -186,7 +192,19 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
             NavHost(
                 navController = navController,
                 startDestination = startDestination,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                },
+                exitTransition = {
+                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                },
+                popEnterTransition = {
+                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                },
+                popExitTransition = {
+                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                }
             ) {
             composable(Routes.ONBOARDING) {
                 OnboardingScreen(
@@ -362,7 +380,24 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 )
             }
 
-            composable(Routes.SCAN) {
+            composable(
+                route = Routes.SCAN,
+                enterTransition = {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.96f, animationSpec = tween(180, easing = FastOutSlowInEasing))
+                },
+                exitTransition = {
+                    fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 0.97f, animationSpec = tween(140, easing = FastOutSlowInEasing))
+                },
+                popEnterTransition = {
+                    fadeIn(tween(180, easing = FastOutSlowInEasing))
+                },
+                popExitTransition = {
+                    fadeOut(tween(140, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 0.97f, animationSpec = tween(140, easing = FastOutSlowInEasing))
+                }
+            ) {
                 ScanScreen(
                     initialMode = scanInitialMode,
                     isAnalyzing = scanState.isAnalyzing,

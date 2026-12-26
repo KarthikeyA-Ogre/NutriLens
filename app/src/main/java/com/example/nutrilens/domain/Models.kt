@@ -87,25 +87,37 @@ data class DraftFoodItem(
 }
 
 sealed class ScanError(val title: String, val message: String) {
+    val suggestOwnApiKey: Boolean
+        get() = when (this) {
+            is QuotaExceeded, is Timeout, is MissingApiKey, is Unauthorized -> true
+            is ApiError -> code in setOf(429, 500, 502, 503, 504) ||
+                detail.contains("high demand", ignoreCase = true) ||
+                detail.contains("overload", ignoreCase = true) ||
+                detail.contains("busy", ignoreCase = true) ||
+                detail.contains("quota", ignoreCase = true) ||
+                detail.contains("rate", ignoreCase = true)
+            else -> false
+        }
+
     data object MissingApiKey : ScanError(
         title = "API Key Missing",
-        message = "No GEMINI_API_KEY was found in local.properties. Add it and rebuild the app."
+        message = "Add your free Gemini API key in Profile → Gemini AI Connection to scan meals."
     )
     data object NoInternet : ScanError(
         title = "No Internet Connection",
         message = "Please check your connection and try again, or use Manual mode offline."
     )
     data object Timeout : ScanError(
-        title = "Request Timed Out",
-        message = "The server took too long to respond. Please try again."
+        title = "AI Is Busy Right Now",
+        message = "The request timed out due to heavy traffic. Try again in a moment or switch to your own free API key."
     )
     data object Unauthorized : ScanError(
         title = "Authentication Failed (401)",
-        message = "Your Gemini API key appears invalid or lacks permission. Verify it in local.properties."
+        message = "Your Gemini API key appears invalid or lacks permission. Check it in Profile → Gemini AI Connection."
     )
     data object QuotaExceeded : ScanError(
-        title = "Quota Exceeded (429)",
-        message = "Your Gemini API rate limit or quota has been reached. Please wait and try again."
+        title = "API Limit Reached (429)",
+        message = "The shared Gemini API hit its rate limit. Add your own free key in Profile to scan without waiting."
     )
     data object NoFoodFound : ScanError(
         title = "No Food Detected",

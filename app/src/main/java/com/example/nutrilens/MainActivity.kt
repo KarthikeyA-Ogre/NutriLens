@@ -346,10 +346,16 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     selectedMealType = scanState.selectedMealType,
                     extraContext = scanState.extraContext,
                     canReanalyze = scanState.lastJpegBytes != null,
+                    usingCustomApiKey = customGeminiApiKey.isNotBlank(),
                     hazeState = hazeState,
                     onBack = {
                         vm.dismissScanSheet()
                         navController.popBackStack()
+                    },
+                    onOpenApiSettings = {
+                        navController.navigate(Routes.PROFILE) {
+                            launchSingleTop = true
+                        }
                     },
                     onAnalyzeImageFile = vm::analyzeImageFile,
                     onAnalyzeImageUri = vm::analyzeImageUri,

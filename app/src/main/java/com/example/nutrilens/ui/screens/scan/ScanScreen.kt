@@ -55,6 +55,7 @@ import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -62,6 +63,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -123,8 +125,10 @@ fun ScanScreen(
     selectedMealType: MealType,
     extraContext: String,
     canReanalyze: Boolean,
+    usingCustomApiKey: Boolean = false,
     hazeState: HazeState?,
     onBack: () -> Unit,
+    onOpenApiSettings: () -> Unit = {},
     onAnalyzeImageFile: (File) -> Unit,
     onAnalyzeImageUri: (Uri) -> Unit,
     onBarcodeDetected: (String) -> Unit,
@@ -393,47 +397,121 @@ fun ScanScreen(
             AnalyzingLiquidOverlay(isBarcode = mode == ScanMode.BARCODE)
         }
 
-        // Error card overlay
+        // Busy / quota popup suggesting the user's own free Gemini API key,
+        // or compact monochrome error card for other scan errors.
         error?.let { scanError ->
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(18.dp)
-            ) {
-                GlassCard(
-                    hazeState = hazeState,
-                    tintColor = Color(0xE61E1B24),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = NutriCoral)
-                            Text(scanError.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
-                        }
-                        Text(scanError.message, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFCBD5E1))
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            GlassButton(
+            if (scanError.suggestOwnApiKey) {
+                val popupTitle = when (scanError) {
+                    is ScanError.MissingApiKey -> "Add a Gemini API Key"
+                    is ScanError.Unauthorized -> "Check Your API Key"
+                    else -> if (usingCustomApiKey) "API Is Busy Right Now" else "Shared API Is Busy"
+                }
+                val popupBody = if (usingCustomApiKey && scanError !is ScanError.Unauthorized && scanError !is ScanError.MissingApiKey) {
+                    "${scanError.message}\n\nYou can also try switching to another Gemini model in Profile or add this meal manually."
+                } else {
+                    "${scanError.message}\n\nAdding your own free key from Google AI Studio gives you your own quota so scans don't wait behind other users."
+                }
+                AlertDialog(
+                    onDismissRequest = onDismissError,
+                    containerColor = Color(0xFF111113),
+                    titleContentColor = Color.White,
+                    textContentColor = Color(0xFFD4D4D8),
+                    icon = {
+                        Icon(
+                            Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = Color.White
+                        )
+                    },
+                    title = {
+                        Text(
+                            text = popupTitle,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = popupBody,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFD4D4D8)
+                            )
+                            TextButton(
                                 onClick = {
                                     onDismissError()
                                     mode = ScanMode.MANUAL
                                 },
-                                contentPadding = PaddingValues(vertical = 10.dp),
-                                modifier = Modifier.weight(1f)
+                                contentPadding = PaddingValues(0.dp)
                             ) {
-                                Text("Add Manually", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                Text("Add meal manually instead", color = Color(0xFFA1A1AA))
                             }
-                            GlassButton(
-                                onClick = onDismissError,
-                                tintColor = NutriEmerald.copy(alpha = 0.75f),
-                                contentPadding = PaddingValues(vertical = 10.dp),
-                                modifier = Modifier.weight(1f)
+                        }
+                    },
+                    confirmButton = {
+                        GlassButton(
+                            onClick = {
+                                onDismissError()
+                                onOpenApiSettings()
+                            },
+                            tintColor = Color.White,
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = if (usingCustomApiKey) "API Settings" else "Use My API Key",
+                                color = Color(0xFF09090B),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = onDismissError) {
+                            Text("Dismiss", color = Color(0xFFD4D4D8))
+                        }
+                    }
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(18.dp)
+                ) {
+                    GlassCard(
+                        hazeState = hazeState,
+                        tintColor = Color(0xE609090B),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Text("Dismiss", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = Color.White)
+                                Text(scanError.title, style = MaterialTheme.typography.titleMedium, color = Color.White)
+                            }
+                            Text(scanError.message, style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD4D4D8))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                GlassButton(
+                                    onClick = {
+                                        onDismissError()
+                                        mode = ScanMode.MANUAL
+                                    },
+                                    contentPadding = PaddingValues(vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Add Manually", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                                }
+                                GlassButton(
+                                    onClick = onDismissError,
+                                    tintColor = Color.White,
+                                    contentPadding = PaddingValues(vertical = 10.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Dismiss", color = Color(0xFF09090B), style = MaterialTheme.typography.labelLarge)
+                                }
                             }
                         }
                     }

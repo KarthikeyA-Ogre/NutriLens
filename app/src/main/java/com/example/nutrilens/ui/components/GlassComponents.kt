@@ -1,7 +1,6 @@
 package com.example.nutrilens.ui.components
 
 import android.os.Build
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -33,18 +31,23 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.nutrilens.ui.theme.GlassPreset
 import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.blur.HazeBlurStyle
+import dev.chrisbanes.haze.blur.HazeColorEffect
+import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
 
 /**
- * Reusable iPhone-style Liquid Glass container powered by Haze 2.2 `haze-glass`.
- * Combines real optical refraction, frosted depth, directional specular rim highlight,
- * and subtle inner sheen in monochrome black & white.
- * Falls back cleanly to a tinted semi-opaque surface when backdrop blur is unavailable.
+ * Reusable Liquid Glass container driven live by AppearanceConfig.
+ * Supports:
+ * - GlassPreset.CLEAR   -> real Haze 2.2 optical refraction (`hazeGlass`)
+ * - GlassPreset.FROSTED -> real Haze 2.2 tunable backdrop blur (`hazeBlur`, live blurRadiusDp)
+ * - GlassPreset.SOLID   -> clean minimal matte surface
  */
 @Composable
 fun GlassCard(
@@ -63,22 +66,21 @@ fun GlassCard(
     val shape: Shape = RoundedCornerShape(resolvedRadius)
     val supportsGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
     val fill = tintColor ?: if (supportsGlass) {
-        val alpha = if (colors.isDark) appearance.glassOpacity.coerceIn(0.06f, 0.65f)
-        else (appearance.glassOpacity + 0.45f).coerceIn(0.35f, 0.94f)
+        val alpha = if (colors.isDark) appearance.glassOpacity.coerceIn(0.05f, 0.70f)
+        else (appearance.glassOpacity + 0.40f).coerceIn(0.28f, 0.96f)
         Color.White.copy(alpha = alpha)
     } else {
         colors.glassFallback
     }
 
-    // Diagonal Apple-style specular rim: bright top-left, soft mid, subtle bottom-right catch light
     val specularRim = remember(colors.isDark) {
         if (colors.isDark) {
             Brush.linearGradient(
                 colorStops = arrayOf(
-                    0.0f to Color.White.copy(alpha = 0.62f),
+                    0.0f to Color.White.copy(alpha = 0.65f),
                     0.28f to Color.White.copy(alpha = 0.16f),
                     0.68f to Color.White.copy(alpha = 0.06f),
-                    1.0f to Color.White.copy(alpha = 0.30f)
+                    1.0f to Color.White.copy(alpha = 0.32f)
                 ),
                 start = Offset.Zero,
                 end = Offset(900f, 900f)
@@ -88,8 +90,8 @@ fun GlassCard(
                 colorStops = arrayOf(
                     0.0f to Color.White.copy(alpha = 0.98f),
                     0.35f to Color.White.copy(alpha = 0.48f),
-                    0.70f to Color.Black.copy(alpha = 0.06f),
-                    1.0f to Color.White.copy(alpha = 0.80f)
+                    0.70f to Color.Black.copy(alpha = 0.08f),
+                    1.0f to Color.White.copy(alpha = 0.82f)
                 ),
                 start = Offset.Zero,
                 end = Offset(900f, 900f)
@@ -103,19 +105,31 @@ fun GlassCard(
         }
     }
 
-    val backdropModifier = if (supportsGlass && appearance.glassPreset != com.example.nutrilens.ui.theme.GlassPreset.SOLID) {
-        Modifier.hazeGlass(
+    val blurStyle = remember(fill, appearance.blurRadiusDp) {
+        HazeBlurStyle {
+            blurRadius(appearance.blurRadiusDp.dp)
+            noiseFactor(0.04f)
+            colorEffects(listOf(HazeColorEffect.tint(fill)))
+        }
+    }
+
+    val backdropModifier = when {
+        !supportsGlass || appearance.glassPreset == GlassPreset.SOLID -> Modifier.background(fill)
+        appearance.glassPreset == GlassPreset.FROSTED -> Modifier.hazeBlur(
+            input = HazeInput.Sources(hazeState),
+            style = blurStyle
+        )
+        else -> Modifier.hazeGlass(
             input = HazeInput.Sources(hazeState),
             style = glassStyle
         )
-    } else {
-        Modifier.background(fill)
     }
 
-    val borderModifier = if (appearance.showSpecularRim) {
-        Modifier.border(width = 1.dp, brush = specularRim, shape = shape)
-    } else {
-        Modifier.border(width = 0.5.dp, color = colors.textTertiary.copy(alpha = 0.2f), shape = shape)
+    val rimWidth = appearance.rimWidthDp.dp
+    val borderModifier = when {
+        rimWidth <= 0.dp -> Modifier
+        appearance.showSpecularRim -> Modifier.border(width = rimWidth, brush = specularRim, shape = shape)
+        else -> Modifier.border(width = rimWidth, color = colors.textTertiary.copy(alpha = 0.25f), shape = shape)
     }
 
     Box(
@@ -129,18 +143,19 @@ fun GlassCard(
             .clip(shape)
             .then(backdropModifier)
             .drawBehind {
-                // Soft inner convex liquid sheen at the top edge
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.45f),
-                            Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.08f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = size.height * 0.46f
+                if (appearance.showSpecularRim) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (colors.isDark) 0.18f else 0.45f),
+                                Color.White.copy(alpha = if (colors.isDark) 0.03f else 0.08f),
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = size.height * 0.46f
+                        )
                     )
-                )
+                }
             }
             .then(borderModifier)
             .padding(contentPadding),
@@ -150,7 +165,7 @@ fun GlassCard(
 }
 
 /**
- * Reusable Liquid Glass button with fluid spring press feedback.
+ * Reusable Liquid Glass button with live user-configurable spring feel.
  */
 @Composable
 fun GlassButton(
@@ -158,25 +173,26 @@ fun GlassButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     hazeState: HazeState? = null,
-    cornerRadius: Dp = 28.dp,
+    cornerRadius: Dp? = null,
     tintColor: Color? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = LocalNutriColors.current
+    val appearance = LocalAppearanceConfig.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.965f else 1f,
+        targetValue = if (pressed && enabled) 0.96f else 1f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMediumLow
+            dampingRatio = appearance.springFeel.damping,
+            stiffness = appearance.springFeel.stiffness
         ),
         label = "glass_btn_scale"
     )
 
     val effectiveTint = (tintColor ?: colors.glassFill).copy(
-        alpha = if (enabled) (tintColor?.alpha ?: colors.glassFill.alpha) else 0.08f
+        alpha = if (enabled) (tintColor?.alpha ?: appearance.glassOpacity) else 0.08f
     )
 
     GlassCard(
@@ -186,7 +202,7 @@ fun GlassButton(
                 scaleY = scale
                 alpha = if (enabled) 1f else 0.50f
             }
-            .clip(RoundedCornerShape(cornerRadius))
+            .clip(RoundedCornerShape(cornerRadius ?: appearance.cornerRadiusDp.dp))
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,

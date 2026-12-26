@@ -1,6 +1,7 @@
 package com.example.nutrilens.ui.theme
 
 import android.app.Activity
+import androidx.compose.animation.core.Spring
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
@@ -20,16 +21,26 @@ enum class ThemeMode(val label: String) {
 }
 
 enum class GlassPreset(val label: String, val darkAlpha: Float, val lightAlpha: Float) {
-    CLEAR("Clear", 0.11f, 0.42f),
-    FROSTED("Frosted", 0.22f, 0.72f),
-    SOLID("Minimal", 0.55f, 0.94f)
+    CLEAR("Glass", 0.14f, 0.48f),       // haze-glass optical refraction
+    FROSTED("Blur", 0.22f, 0.72f),      // haze-blur tunable backdrop blur
+    SOLID("Minimal", 0.55f, 0.94f)      // clean matte surface
+}
+
+enum class SpringFeel(val label: String, val damping: Float, val stiffness: Float) {
+    SMOOTH("Smooth", Spring.DampingRatioNoBouncy, Spring.StiffnessLow),
+    BALANCED("Balanced", Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow),
+    SNAPPY("Snappy", Spring.DampingRatioLowBouncy, Spring.StiffnessMedium)
 }
 
 data class AppearanceConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val glassPreset: GlassPreset = GlassPreset.FROSTED,
+    val glassPreset: GlassPreset = GlassPreset.CLEAR,
     val cornerRadiusDp: Float = 28f,
     val glassOpacity: Float = 0.20f,
+    val blurRadiusDp: Float = 24f,
+    val rimWidthDp: Float = 1.0f,
+    val gradientIntensity: Float = 0.80f,
+    val springFeel: SpringFeel = SpringFeel.BALANCED,
     val animateBackground: Boolean = true,
     val showSpecularRim: Boolean = true
 )

@@ -208,6 +208,26 @@ class NutriLensViewModel(
         viewModelScope.launch { prefs.setShowSpecularRim(enabled) }
     }
 
+    fun setBlurRadiusDp(radius: Float) {
+        viewModelScope.launch { prefs.setBlurRadiusDp(radius) }
+    }
+
+    fun setRimWidthDp(width: Float) {
+        viewModelScope.launch { prefs.setRimWidthDp(width) }
+    }
+
+    fun setGradientIntensity(intensity: Float) {
+        viewModelScope.launch { prefs.setGradientIntensity(intensity) }
+    }
+
+    fun setSpringFeel(feel: com.example.nutrilens.ui.theme.SpringFeel) {
+        viewModelScope.launch { prefs.setSpringFeel(feel) }
+    }
+
+    fun resetAppearanceDefaults() {
+        viewModelScope.launch { prefs.resetAppearanceDefaults() }
+    }
+
     fun setWeightUnit(unit: WeightUnit) {
         viewModelScope.launch { prefs.setWeightUnit(unit) }
     }

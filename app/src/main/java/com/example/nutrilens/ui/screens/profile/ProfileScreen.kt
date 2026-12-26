@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.example.nutrilens.ui.theme.AppearanceConfig
 import com.example.nutrilens.ui.theme.GlassPreset
+import com.example.nutrilens.ui.theme.SpringFeel
 import kotlin.math.roundToInt
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
@@ -90,8 +91,13 @@ fun ProfileScreen(
     onGlassPresetChange: (GlassPreset) -> Unit,
     onCornerRadiusChange: (Float) -> Unit,
     onGlassOpacityChange: (Float) -> Unit,
+    onBlurRadiusChange: (Float) -> Unit,
+    onRimWidthChange: (Float) -> Unit,
+    onGradientIntensityChange: (Float) -> Unit,
+    onSpringFeelChange: (SpringFeel) -> Unit,
     onAnimateBgChange: (Boolean) -> Unit,
     onSpecularRimChange: (Boolean) -> Unit,
+    onResetAppearance: () -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
     onSelectGeminiModel: (String) -> Unit,
@@ -361,6 +367,83 @@ fun ProfileScreen(
                                 checkedTrackColor = MaterialTheme.colorScheme.primary
                             )
                         )
+                    }
+
+                    // Backdrop Blur Radius slider (powers Haze Blur engine)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Backdrop Blur Radius", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text("${appearance.blurRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = appearance.blurRadiusDp,
+                            onValueChange = onBlurRadiusChange,
+                            valueRange = 4f..48f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
+
+                    // Rim Border Width slider
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Glass Rim Thickness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text(String.format(java.util.Locale.US, "%.1f dp", appearance.rimWidthDp), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = appearance.rimWidthDp,
+                            onValueChange = onRimWidthChange,
+                            valueRange = 0f..2.5f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
+
+                    // Backdrop Gradient Intensity slider
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Backdrop Gradient Intensity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text("${(appearance.gradientIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = appearance.gradientIntensity,
+                            onValueChange = onGradientIntensityChange,
+                            valueRange = 0f..1f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
+
+                    // Spring Animation Feel selector
+                    Text("Spring Animation Feel", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SpringFeel.entries.forEach { feel ->
+                            SegmentPill(
+                                label = feel.label,
+                                selected = appearance.springFeel == feel,
+                                onClick = { onSpringFeelChange(feel) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    // Quick 1-tap Reset to Default
+                    GlassButton(
+                        onClick = onResetAppearance,
+                        hazeState = hazeState,
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Reset to Default Look", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                     }
                 }
             }

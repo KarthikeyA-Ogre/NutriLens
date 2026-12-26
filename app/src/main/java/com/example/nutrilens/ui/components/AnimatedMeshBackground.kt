@@ -76,10 +76,11 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
             val c3 = Offset(w * (0.30f + 0.20f * cos(t3 + 1.1f)), h * (0.84f + 0.09f * sin(t3 + 0.5f)))
             val c4 = Offset(w * (0.72f + 0.10f * cos(t1 + 2.4f)), h * (0.18f + 0.12f * sin(t2 + 1.5f)))
 
-            val orb1Color = if (colors.isDark) Color.White.copy(alpha = 0.24f) else Color.Black.copy(alpha = 0.14f)
-            val orb2Color = if (colors.isDark) Color(0xFF94A3B8).copy(alpha = 0.22f) else Color(0xFF3F3F46).copy(alpha = 0.16f)
-            val orb3Color = if (colors.isDark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.90f)
-            val orb4Color = if (colors.isDark) Color(0xFF52525B).copy(alpha = 0.34f) else Color(0xFF71717A).copy(alpha = 0.14f)
+            val intensity = appearance.gradientIntensity.coerceIn(0f, 1f)
+            val orb1Color = (if (colors.isDark) Color.White.copy(alpha = 0.28f) else Color.Black.copy(alpha = 0.16f)).let { it.copy(alpha = it.alpha * intensity) }
+            val orb2Color = (if (colors.isDark) Color(0xFF94A3B8).copy(alpha = 0.24f) else Color(0xFF3F3F46).copy(alpha = 0.18f)).let { it.copy(alpha = it.alpha * intensity) }
+            val orb3Color = (if (colors.isDark) Color.White.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.90f)).let { it.copy(alpha = it.alpha * intensity) }
+            val orb4Color = (if (colors.isDark) Color(0xFF52525B).copy(alpha = 0.36f) else Color(0xFF71717A).copy(alpha = 0.16f)).let { it.copy(alpha = it.alpha * intensity) }
 
             drawCircle(
                 brush = Brush.radialGradient(listOf(orb1Color, Color.Transparent), center = c1, radius = w * 0.72f),

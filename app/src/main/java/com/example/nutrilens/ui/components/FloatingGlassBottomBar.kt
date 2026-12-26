@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.nutrilens.R
 import com.example.nutrilens.ui.navigation.Routes
+import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -76,6 +77,7 @@ fun FloatingGlassBottomBar(
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNutriColors.current
+    val appearance = LocalAppearanceConfig.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
 
@@ -136,8 +138,8 @@ fun FloatingGlassBottomBar(
                 val indicatorX by animateFloatAsState(
                     targetValue = displayIndex * slotWidthPx,
                     animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioMediumBouncy,
-                        stiffness = Spring.StiffnessMedium
+                        dampingRatio = appearance.springFeel.damping,
+                        stiffness = appearance.springFeel.stiffness
                     ),
                     label = "liquid_pill_x"
                 )

@@ -11,6 +11,7 @@ import com.example.nutrilens.core.Constants
 import com.example.nutrilens.core.WeightUnit
 import com.example.nutrilens.ui.theme.AppearanceConfig
 import com.example.nutrilens.ui.theme.GlassPreset
+import com.example.nutrilens.ui.theme.SpringFeel
 import com.example.nutrilens.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -44,6 +45,10 @@ class UserPreferences(private val context: Context) {
         val GLASS_PRESET = stringPreferencesKey("glass_preset")
         val CORNER_RADIUS_DP = androidx.datastore.preferences.core.floatPreferencesKey("corner_radius_dp")
         val GLASS_OPACITY = androidx.datastore.preferences.core.floatPreferencesKey("glass_opacity")
+        val BLUR_RADIUS_DP = androidx.datastore.preferences.core.floatPreferencesKey("blur_radius_dp")
+        val RIM_WIDTH_DP = androidx.datastore.preferences.core.floatPreferencesKey("rim_width_dp")
+        val GRADIENT_INTENSITY = androidx.datastore.preferences.core.floatPreferencesKey("gradient_intensity")
+        val SPRING_FEEL = stringPreferencesKey("spring_feel")
         val ANIMATE_BACKGROUND = booleanPreferencesKey("animate_background")
         val SHOW_SPECULAR_RIM = booleanPreferencesKey("show_specular_rim")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
@@ -65,13 +70,19 @@ class UserPreferences(private val context: Context) {
         .map { prefs ->
             val theme = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }
                 .getOrDefault(ThemeMode.SYSTEM)
-            val preset = runCatching { GlassPreset.valueOf(prefs[Keys.GLASS_PRESET] ?: GlassPreset.FROSTED.name) }
-                .getOrDefault(GlassPreset.FROSTED)
+            val preset = runCatching { GlassPreset.valueOf(prefs[Keys.GLASS_PRESET] ?: GlassPreset.CLEAR.name) }
+                .getOrDefault(GlassPreset.CLEAR)
+            val springFeel = runCatching { SpringFeel.valueOf(prefs[Keys.SPRING_FEEL] ?: SpringFeel.BALANCED.name) }
+                .getOrDefault(SpringFeel.BALANCED)
             AppearanceConfig(
                 themeMode = theme,
                 glassPreset = preset,
                 cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 28f).coerceIn(14f, 38f),
                 glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: preset.darkAlpha).coerceIn(0.05f, 0.95f),
+                blurRadiusDp = (prefs[Keys.BLUR_RADIUS_DP] ?: 24f).coerceIn(4f, 48f),
+                rimWidthDp = (prefs[Keys.RIM_WIDTH_DP] ?: 1.0f).coerceIn(0f, 2.5f),
+                gradientIntensity = (prefs[Keys.GRADIENT_INTENSITY] ?: 0.80f).coerceIn(0f, 1.0f),
+                springFeel = springFeel,
                 animateBackground = prefs[Keys.ANIMATE_BACKGROUND] ?: true,
                 showSpecularRim = prefs[Keys.SHOW_SPECULAR_RIM] ?: true
             )
@@ -130,6 +141,36 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setShowSpecularRim(enabled: Boolean) {
         context.dataStore.edit { it[Keys.SHOW_SPECULAR_RIM] = enabled }
+    }
+
+    suspend fun setBlurRadiusDp(radius: Float) {
+        context.dataStore.edit { it[Keys.BLUR_RADIUS_DP] = radius.coerceIn(4f, 48f) }
+    }
+
+    suspend fun setRimWidthDp(width: Float) {
+        context.dataStore.edit { it[Keys.RIM_WIDTH_DP] = width.coerceIn(0f, 2.5f) }
+    }
+
+    suspend fun setGradientIntensity(intensity: Float) {
+        context.dataStore.edit { it[Keys.GRADIENT_INTENSITY] = intensity.coerceIn(0f, 1.0f) }
+    }
+
+    suspend fun setSpringFeel(feel: SpringFeel) {
+        context.dataStore.edit { it[Keys.SPRING_FEEL] = feel.name }
+    }
+
+    suspend fun resetAppearanceDefaults() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.GLASS_PRESET)
+            prefs.remove(Keys.CORNER_RADIUS_DP)
+            prefs.remove(Keys.GLASS_OPACITY)
+            prefs.remove(Keys.BLUR_RADIUS_DP)
+            prefs.remove(Keys.RIM_WIDTH_DP)
+            prefs.remove(Keys.GRADIENT_INTENSITY)
+            prefs.remove(Keys.SPRING_FEEL)
+            prefs.remove(Keys.ANIMATE_BACKGROUND)
+            prefs.remove(Keys.SHOW_SPECULAR_RIM)
+        }
     }
 
     suspend fun setWeightUnit(unit: WeightUnit) {

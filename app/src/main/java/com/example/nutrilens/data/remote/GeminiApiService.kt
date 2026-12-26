@@ -166,7 +166,7 @@ class GeminiApiService(
                     if (!retryable || index == modelsToTry.lastIndex) {
                         return@withContext GeminiConnectionTestResult(
                             success = false,
-                            message = "${(firstError ?: result.error).title}: ${(firstError ?: result.error).message}"
+                            message = "${firstError.title}: ${firstError.message}"
                         )
                     }
                 }

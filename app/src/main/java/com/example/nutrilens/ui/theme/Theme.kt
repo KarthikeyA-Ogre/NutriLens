@@ -19,6 +19,23 @@ enum class ThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class GlassPreset(val label: String, val darkAlpha: Float, val lightAlpha: Float) {
+    CLEAR("Clear", 0.11f, 0.42f),
+    FROSTED("Frosted", 0.22f, 0.72f),
+    SOLID("Minimal", 0.55f, 0.94f)
+}
+
+data class AppearanceConfig(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val glassPreset: GlassPreset = GlassPreset.FROSTED,
+    val cornerRadiusDp: Float = 28f,
+    val glassOpacity: Float = 0.20f,
+    val animateBackground: Boolean = true,
+    val showSpecularRim: Boolean = true
+)
+
+val LocalAppearanceConfig = staticCompositionLocalOf { AppearanceConfig() }
+
 data class NutriColors(
     val isDark: Boolean,
     val glassFill: Color,
@@ -86,9 +103,10 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun NutriLensTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    appearance: AppearanceConfig = AppearanceConfig(themeMode = themeMode),
     content: @Composable () -> Unit
 ) {
-    val darkTheme = when (themeMode) {
+    val darkTheme = when (appearance.themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -137,7 +155,10 @@ fun NutriLensTheme(
         }
     }
 
-    CompositionLocalProvider(LocalNutriColors provides nutriColors) {
+    CompositionLocalProvider(
+        LocalNutriColors provides nutriColors,
+        LocalAppearanceConfig provides appearance
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = Typography,

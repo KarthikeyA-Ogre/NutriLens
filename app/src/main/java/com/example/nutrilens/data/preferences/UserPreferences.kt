@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.nutrilens.core.Constants
 import com.example.nutrilens.core.WeightUnit
+import com.example.nutrilens.ui.theme.AppearanceConfig
+import com.example.nutrilens.ui.theme.GlassPreset
 import com.example.nutrilens.ui.theme.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -39,6 +41,11 @@ class UserPreferences(private val context: Context) {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val WEIGHT_UNIT = stringPreferencesKey("weight_unit")
+        val GLASS_PRESET = stringPreferencesKey("glass_preset")
+        val CORNER_RADIUS_DP = androidx.datastore.preferences.core.floatPreferencesKey("corner_radius_dp")
+        val GLASS_OPACITY = androidx.datastore.preferences.core.floatPreferencesKey("glass_opacity")
+        val ANIMATE_BACKGROUND = booleanPreferencesKey("animate_background")
+        val SHOW_SPECULAR_RIM = booleanPreferencesKey("show_specular_rim")
         val CUSTOM_GEMINI_API_KEY = stringPreferencesKey("custom_gemini_api_key")
         val SELECTED_GEMINI_MODEL = stringPreferencesKey("selected_gemini_model")
         val EXERCISE_KCAL_MAP_JSON = stringPreferencesKey("exercise_kcal_map_json")
@@ -52,6 +59,22 @@ class UserPreferences(private val context: Context) {
         .map { prefs ->
             runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }
                 .getOrDefault(ThemeMode.SYSTEM)
+        }
+
+    val appearanceConfig: Flow<AppearanceConfig> = context.dataStore.data
+        .map { prefs ->
+            val theme = runCatching { ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name) }
+                .getOrDefault(ThemeMode.SYSTEM)
+            val preset = runCatching { GlassPreset.valueOf(prefs[Keys.GLASS_PRESET] ?: GlassPreset.FROSTED.name) }
+                .getOrDefault(GlassPreset.FROSTED)
+            AppearanceConfig(
+                themeMode = theme,
+                glassPreset = preset,
+                cornerRadiusDp = (prefs[Keys.CORNER_RADIUS_DP] ?: 28f).coerceIn(14f, 38f),
+                glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: preset.darkAlpha).coerceIn(0.05f, 0.95f),
+                animateBackground = prefs[Keys.ANIMATE_BACKGROUND] ?: true,
+                showSpecularRim = prefs[Keys.SHOW_SPECULAR_RIM] ?: true
+            )
         }
 
     val weightUnit: Flow<WeightUnit> = context.dataStore.data
@@ -84,6 +107,29 @@ class UserPreferences(private val context: Context) {
 
     suspend fun setThemeMode(mode: ThemeMode) {
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setGlassPreset(preset: GlassPreset) {
+        context.dataStore.edit {
+            it[Keys.GLASS_PRESET] = preset.name
+            it[Keys.GLASS_OPACITY] = preset.darkAlpha
+        }
+    }
+
+    suspend fun setCornerRadiusDp(radius: Float) {
+        context.dataStore.edit { it[Keys.CORNER_RADIUS_DP] = radius.coerceIn(14f, 38f) }
+    }
+
+    suspend fun setGlassOpacity(opacity: Float) {
+        context.dataStore.edit { it[Keys.GLASS_OPACITY] = opacity.coerceIn(0.05f, 0.95f) }
+    }
+
+    suspend fun setAnimateBackground(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.ANIMATE_BACKGROUND] = enabled }
+    }
+
+    suspend fun setShowSpecularRim(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.SHOW_SPECULAR_RIM] = enabled }
     }
 
     suspend fun setWeightUnit(unit: WeightUnit) {

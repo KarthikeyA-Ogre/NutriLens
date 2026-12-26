@@ -57,6 +57,9 @@ class NutriLensViewModel(
     val themeMode: StateFlow<ThemeMode> = prefs.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
 
+    val appearanceConfig: StateFlow<com.example.nutrilens.ui.theme.AppearanceConfig> = prefs.appearanceConfig
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.example.nutrilens.ui.theme.AppearanceConfig())
+
     val weightUnit: StateFlow<WeightUnit> = prefs.weightUnit
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeightUnit.KG)
 
@@ -141,6 +144,19 @@ class NutriLensViewModel(
     private val _syncMessage = MutableStateFlow<String?>(null)
     val syncMessage: StateFlow<String?> = _syncMessage.asStateFlow()
 
+    private val _weather = MutableStateFlow<com.example.nutrilens.data.remote.LocalWeather?>(null)
+    val weather: StateFlow<com.example.nutrilens.data.remote.LocalWeather?> = _weather.asStateFlow()
+
+    init {
+        refreshWeather()
+    }
+
+    fun refreshWeather() {
+        viewModelScope.launch {
+            _weather.value = container.weatherService.fetchCurrentWeather()
+        }
+    }
+
     fun shiftDate(delta: Long) {
         _selectedDateIso.value = DateUtils.shiftDays(_selectedDateIso.value, delta)
     }
@@ -156,6 +172,26 @@ class NutriLensViewModel(
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setGlassPreset(preset: com.example.nutrilens.ui.theme.GlassPreset) {
+        viewModelScope.launch { prefs.setGlassPreset(preset) }
+    }
+
+    fun setCornerRadiusDp(radius: Float) {
+        viewModelScope.launch { prefs.setCornerRadiusDp(radius) }
+    }
+
+    fun setGlassOpacity(opacity: Float) {
+        viewModelScope.launch { prefs.setGlassOpacity(opacity) }
+    }
+
+    fun setAnimateBackground(enabled: Boolean) {
+        viewModelScope.launch { prefs.setAnimateBackground(enabled) }
+    }
+
+    fun setShowSpecularRim(enabled: Boolean) {
+        viewModelScope.launch { prefs.setShowSpecularRim(enabled) }
     }
 
     fun setWeightUnit(unit: WeightUnit) {
@@ -291,11 +327,18 @@ class NutriLensViewModel(
 
     fun analyzeImageFile(file: File) {
         viewModelScope.launch {
-            _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
+            _scanState.value = _scanState.value.copy(
+                isAnalyzing = true,
+                error = null,
+                draftPhotoPath = file.absolutePath
+            )
             val processed = ImageProcessor.processFile(getApplication(), file)
             file.delete()
             processed.fold(
-                onSuccess = { img -> runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "") },
+                onSuccess = { img ->
+                    _scanState.value = _scanState.value.copy(draftPhotoPath = img.savedFilePath)
+                    runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "")
+                },
                 onFailure = { ex ->
                     _scanState.value = _scanState.value.copy(
                         isAnalyzing = false,
@@ -311,7 +354,10 @@ class NutriLensViewModel(
             _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
             val processed = ImageProcessor.processUri(getApplication(), uri)
             processed.fold(
-                onSuccess = { img -> runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "") },
+                onSuccess = { img ->
+                    _scanState.value = _scanState.value.copy(draftPhotoPath = img.savedFilePath)
+                    runGeminiAnalysis(img.jpegBytes, img.savedFilePath, "")
+                },
                 onFailure = { ex ->
                     _scanState.value = _scanState.value.copy(
                         isAnalyzing = false,

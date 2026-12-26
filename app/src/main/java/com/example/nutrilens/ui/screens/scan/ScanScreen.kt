@@ -76,7 +76,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import coil3.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -200,17 +202,29 @@ fun ScanScreen(
                 )
             }
             else -> {
-                CameraPreviewPane(
-                    mode = mode,
-                    isAnalyzing = isAnalyzing,
-                    onImageCaptureReady = { imageCapture = it },
-                    onCameraReady = { cameraRef = it },
-                    onBarcodeDetected = { code ->
-                        if (!isAnalyzing && draftItems == null && error == null) {
-                            onBarcodeDetected(code)
+                val frozenPhoto = draftPhotoPath?.let { File(it) }?.takeIf { it.exists() }
+                if (isAnalyzing && frozenPhoto != null) {
+                    // Freeze on captured image immediately so user does NOT need to keep holding the camera still
+                    AsyncImage(
+                        model = frozenPhoto,
+                        contentDescription = "Captured meal preview",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+                } else {
+                    CameraPreviewPane(
+                        mode = mode,
+                        isAnalyzing = isAnalyzing,
+                        onImageCaptureReady = { imageCapture = it },
+                        onCameraReady = { cameraRef = it },
+                        onBarcodeDetected = { code ->
+                            if (!isAnalyzing && draftItems == null && error == null) {
+                                onBarcodeDetected(code)
+                            }
                         }
-                    }
-                )
+                    )
+                }
                 ViewfinderOverlay(mode = mode, isAnalyzing = isAnalyzing)
             }
         }
@@ -387,7 +401,7 @@ fun ScanScreen(
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator(color = NutriEmerald, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
                     Text(
-                        text = if (mode == ScanMode.BARCODE) "Looking up barcode…" else "Analyzing meal with AI…",
+                        text = if (mode == ScanMode.BARCODE) "Looking up barcode…" else "Photo captured — you can relax now…",
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge
                     )

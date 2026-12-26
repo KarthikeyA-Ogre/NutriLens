@@ -30,6 +30,8 @@ import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material.icons.rounded.WbSunny
+import com.example.nutrilens.data.remote.LocalWeather
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -88,6 +90,7 @@ fun HomeScreen(
     waterMl: Int,
     exerciseBurnedKcal: Int,
     favoriteMeals: List<com.example.nutrilens.data.preferences.SavedMealTemplate>,
+    weather: LocalWeather?,
     hazeState: HazeState?,
     onDeleteFoodLog: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
@@ -144,6 +147,48 @@ fun HomeScreen(
                     }
                     IconButton(onClick = { onShiftDate(1) }) {
                         Icon(Icons.Rounded.ChevronRight, contentDescription = "Next day", tint = colors.textPrimary)
+                    }
+                }
+            }
+        }
+
+        // Compact monochrome Weather & Hydration Tip strip
+        if (weather != null) {
+            item {
+                GlassCard(
+                    hazeState = hazeState,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
+                            Column {
+                                Text(
+                                    text = "${weather.city} • ${weather.temperatureC}°C • ${weather.condition}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = weather.hydrationTip,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.textSecondary
+                                )
+                            }
+                        }
+                        Text(
+                            text = "${weather.humidityPct}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textTertiary
+                        )
                     }
                 }
             }

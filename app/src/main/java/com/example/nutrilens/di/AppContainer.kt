@@ -6,6 +6,7 @@ import com.example.nutrilens.data.preferences.UserPreferences
 import com.example.nutrilens.data.remote.FirebaseSyncService
 import com.example.nutrilens.data.remote.GeminiApiService
 import com.example.nutrilens.data.remote.OpenFoodFactsService
+import com.example.nutrilens.data.remote.WeatherService
 import com.example.nutrilens.data.repository.NutriLensRepository
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
@@ -30,4 +31,6 @@ class AppContainer(context: Context) {
     val openFoodFactsService: OpenFoodFactsService by lazy { OpenFoodFactsService(okHttpClient) }
 
     val firebaseSyncService: FirebaseSyncService by lazy { FirebaseSyncService() }
+
+    val weatherService: WeatherService by lazy { WeatherService(okHttpClient) }
 }

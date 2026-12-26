@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import kotlin.math.cos
 import kotlin.math.sin
@@ -26,9 +27,10 @@ import kotlin.math.sin
 @Composable
 fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
     val colors = LocalNutriColors.current
+    val appearance = LocalAppearanceConfig.current
     val transition = rememberInfiniteTransition(label = "liquid_mesh_bg")
 
-    val t1 by transition.animateFloat(
+    val t1Raw by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -37,7 +39,7 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
         ),
         label = "orb1"
     )
-    val t2 by transition.animateFloat(
+    val t2Raw by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -46,7 +48,7 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
         ),
         label = "orb2"
     )
-    val t3 by transition.animateFloat(
+    val t3Raw by transition.animateFloat(
         initialValue = 0f,
         targetValue = (2f * Math.PI).toFloat(),
         animationSpec = infiniteRepeatable(
@@ -55,6 +57,9 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
         ),
         label = "orb3"
     )
+    val t1 = if (appearance.animateBackground) t1Raw else 0.4f
+    val t2 = if (appearance.animateBackground) t2Raw else 1.2f
+    val t3 = if (appearance.animateBackground) t3Raw else 2.1f
 
     Box(
         modifier = modifier

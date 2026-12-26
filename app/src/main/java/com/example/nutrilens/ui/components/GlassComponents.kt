@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
@@ -49,17 +50,22 @@ import dev.chrisbanes.haze.glass.hazeGlass
 fun GlassCard(
     modifier: Modifier = Modifier,
     hazeState: HazeState? = null,
-    cornerRadius: Dp = 28.dp,
+    cornerRadius: Dp? = null,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     tintColor: Color? = null,
     elevation: Dp = 10.dp,
+    contentAlignment: Alignment = Alignment.TopStart,
     content: @Composable BoxScope.() -> Unit
 ) {
     val colors = LocalNutriColors.current
-    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val appearance = LocalAppearanceConfig.current
+    val resolvedRadius = cornerRadius ?: appearance.cornerRadiusDp.dp
+    val shape: Shape = RoundedCornerShape(resolvedRadius)
     val supportsGlass = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && hazeState != null
     val fill = tintColor ?: if (supportsGlass) {
-        if (colors.isDark) Color(0x28FFFFFF) else Color(0x99FFFFFF)
+        val alpha = if (colors.isDark) appearance.glassOpacity.coerceIn(0.06f, 0.65f)
+        else (appearance.glassOpacity + 0.45f).coerceIn(0.35f, 0.94f)
+        Color.White.copy(alpha = alpha)
     } else {
         colors.glassFallback
     }
@@ -91,19 +97,25 @@ fun GlassCard(
         }
     }
 
-    val glassStyle = remember(fill, cornerRadius) {
+    val glassStyle = remember(fill, resolvedRadius) {
         GlassStyle.regular.then {
             tint(fill)
         }
     }
 
-    val backdropModifier = if (supportsGlass) {
+    val backdropModifier = if (supportsGlass && appearance.glassPreset != com.example.nutrilens.ui.theme.GlassPreset.SOLID) {
         Modifier.hazeGlass(
             input = HazeInput.Sources(hazeState),
             style = glassStyle
         )
     } else {
         Modifier.background(fill)
+    }
+
+    val borderModifier = if (appearance.showSpecularRim) {
+        Modifier.border(width = 1.dp, brush = specularRim, shape = shape)
+    } else {
+        Modifier.border(width = 0.5.dp, color = colors.textTertiary.copy(alpha = 0.2f), shape = shape)
     }
 
     Box(
@@ -130,8 +142,9 @@ fun GlassCard(
                     )
                 )
             }
-            .border(width = 1.dp, brush = specularRim, shape = shape)
+            .then(borderModifier)
             .padding(contentPadding),
+        contentAlignment = contentAlignment,
         content = content
     )
 }
@@ -184,10 +197,10 @@ fun GlassButton(
         cornerRadius = cornerRadius,
         contentPadding = contentPadding,
         tintColor = effectiveTint,
-        elevation = if (pressed) 4.dp else 10.dp
+        elevation = if (pressed) 4.dp else 10.dp,
+        contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
             content = content

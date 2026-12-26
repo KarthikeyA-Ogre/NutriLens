@@ -33,8 +33,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import com.example.nutrilens.ui.theme.AppearanceConfig
+import com.example.nutrilens.ui.theme.GlassPreset
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,6 +71,7 @@ import dev.chrisbanes.haze.HazeState
 fun ProfileScreen(
     profile: UserProfileEntity,
     themeMode: ThemeMode,
+    appearance: AppearanceConfig,
     weightUnit: WeightUnit,
     customGeminiApiKey: String,
     selectedGeminiModel: String,
@@ -79,6 +87,11 @@ fun ProfileScreen(
     onSyncCloud: () -> Unit,
     onRestoreCloud: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
+    onGlassPresetChange: (GlassPreset) -> Unit,
+    onCornerRadiusChange: (Float) -> Unit,
+    onGlassOpacityChange: (Float) -> Unit,
+    onAnimateBgChange: (Boolean) -> Unit,
+    onSpecularRimChange: (Boolean) -> Unit,
     onUnitChange: (WeightUnit) -> Unit,
     onSaveCustomApiKey: (String) -> Unit,
     onSelectGeminiModel: (String) -> Unit,
@@ -248,11 +261,13 @@ fun ProfileScreen(
             }
         }
 
-        // Theme Selector
+        // Appearance Customization Studio
         item {
             GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Appearance", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Appearance & Glass Studio", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+
+                    Text("Theme", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ThemeMode.entries.forEach { mode ->
                             SegmentPill(
@@ -262,6 +277,90 @@ fun ProfileScreen(
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                    }
+
+                    Text("Glass Style", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GlassPreset.entries.forEach { preset ->
+                            SegmentPill(
+                                label = preset.label,
+                                selected = appearance.glassPreset == preset,
+                                onClick = { onGlassPresetChange(preset) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Glass Opacity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text("${(appearance.glassOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = appearance.glassOpacity,
+                            onValueChange = onGlassOpacityChange,
+                            valueRange = 0.06f..0.60f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("Card Corner Roundness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Text("${appearance.cornerRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                        }
+                        Slider(
+                            value = appearance.cornerRadiusDp,
+                            onValueChange = onCornerRadiusChange,
+                            valueRange = 14f..38f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary,
+                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                            )
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Specular Glass Rim", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text("Bright diagonal edge highlight", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                        }
+                        Switch(
+                            checked = appearance.showSpecularRim,
+                            onCheckedChange = onSpecularRimChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Animated Liquid Backdrop", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text("Slowly drifting monochrome orbs", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                        }
+                        Switch(
+                            checked = appearance.animateBackground,
+                            onCheckedChange = onAnimateBgChange,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
                     }
                 }
             }
@@ -389,8 +488,7 @@ fun ProfileScreen(
                         )
                         GlassButton(
                             onClick = { onSelectGeminiModel(modelDraft) },
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                            modifier = Modifier
+                            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 15.dp)
                         ) {
                             Text("Use", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
                         }
@@ -403,17 +501,18 @@ fun ProfileScreen(
                     GlassButton(
                         onClick = onTestGemini,
                         enabled = !isTestingGemini,
-                        tintColor = NutriEmerald.copy(alpha = if (colors.isDark) 0.45f else 0.85f),
+                        tintColor = if (colors.isDark) Color.White else Color(0xFF09090B),
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        val onBtn = if (colors.isDark) Color(0xFF09090B) else Color.White
                         if (isTestingGemini) {
-                            CircularProgressIndicator(color = Color.White, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(color = onBtn, modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(modifier = Modifier.size(10.dp))
-                            Text("Testing connection…", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text("Testing connection…", style = MaterialTheme.typography.labelLarge, color = onBtn)
                         } else {
-                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = onBtn, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.size(8.dp))
-                            Text("Test Gemini connection", style = MaterialTheme.typography.labelLarge, color = Color.White)
+                            Text("Test Gemini connection", style = MaterialTheme.typography.labelLarge, color = onBtn)
                         }
                     }
 

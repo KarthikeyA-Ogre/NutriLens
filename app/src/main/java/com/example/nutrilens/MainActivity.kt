@@ -6,12 +6,17 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +42,13 @@ import com.example.nutrilens.ui.theme.NutriLensTheme
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 
+private val swipeOrder = listOf(
+    Routes.HOME,
+    Routes.PROGRESS,
+    Routes.LOG,
+    Routes.PROFILE
+)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
@@ -48,9 +60,9 @@ class MainActivity : ComponentActivity() {
             val vm: NutriLensViewModel = viewModel(
                 factory = NutriLensViewModel.Factory(app, app.container)
             )
-            val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+            val appearance by vm.appearanceConfig.collectAsStateWithLifecycle()
 
-            NutriLensTheme(themeMode = themeMode) {
+            NutriLensTheme(themeMode = appearance.themeMode, appearance = appearance) {
                 NutriLensRoot(vm = vm)
             }
         }
@@ -77,11 +89,13 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val loggedDates by vm.loggedDates.collectAsStateWithLifecycle()
     val weightLogs by vm.weightLogs.collectAsStateWithLifecycle()
     val themeMode by vm.themeMode.collectAsStateWithLifecycle()
+    val appearance by vm.appearanceConfig.collectAsStateWithLifecycle()
     val weightUnit by vm.weightUnit.collectAsStateWithLifecycle()
     val customGeminiApiKey by vm.customGeminiApiKey.collectAsStateWithLifecycle()
     val selectedGeminiModel by vm.selectedGeminiModel.collectAsStateWithLifecycle()
     val exerciseMap by vm.exerciseKcalByDate.collectAsStateWithLifecycle()
     val favoriteMeals by vm.favoriteMeals.collectAsStateWithLifecycle()
+    val weather by vm.weather.collectAsStateWithLifecycle()
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
@@ -95,8 +109,51 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val context = LocalContext.current
     val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Blurred drifting mesh background marked as Haze source
+    val navigateTab: (String) -> Unit = { route ->
+        if (route == Routes.SCAN) {
+            navController.navigate(Routes.SCAN)
+        } else {
+            navController.navigate(route) {
+                popUpTo(Routes.HOME) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+
+    var swipeDeltaX by remember { mutableFloatStateOf(0f) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(
+                if (showBottomBar) {
+                    Modifier.pointerInput(currentRoute) {
+                        detectHorizontalDragGestures(
+                            onDragStart = { swipeDeltaX = 0f },
+                            onDragEnd = {
+                                val idx = swipeOrder.indexOf(currentRoute)
+                                if (idx >= 0) {
+                                    when {
+                                        swipeDeltaX < -160f && idx < swipeOrder.lastIndex -> {
+                                            navigateTab(swipeOrder[idx + 1])
+                                        }
+                                        swipeDeltaX > 160f && idx > 0 -> {
+                                            navigateTab(swipeOrder[idx - 1])
+                                        }
+                                    }
+                                }
+                                swipeDeltaX = 0f
+                            },
+                            onDragCancel = { swipeDeltaX = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                swipeDeltaX += dragAmount
+                            }
+                        )
+                    }
+                } else Modifier
+            )
+    ) {
         AnimatedMeshBackground(
             modifier = Modifier.hazeSource(hazeState)
         )
@@ -154,6 +211,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     waterMl = waterMl,
                     exerciseBurnedKcal = exerciseMap[selectedDate] ?: 0,
                     favoriteMeals = favoriteMeals,
+                    weather = weather,
                     hazeState = hazeState,
                     onDeleteFoodLog = vm::deleteFoodLog,
                     onToggleFavorite = vm::toggleFavoriteFromLog,
@@ -204,6 +262,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 ProfileScreen(
                     profile = profile,
                     themeMode = themeMode,
+                    appearance = appearance,
                     weightUnit = weightUnit,
                     customGeminiApiKey = customGeminiApiKey,
                     selectedGeminiModel = selectedGeminiModel,
@@ -219,6 +278,11 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onSyncCloud = vm::syncNowToCloud,
                     onRestoreCloud = vm::restoreFromCloud,
                     onThemeChange = vm::setThemeMode,
+                    onGlassPresetChange = vm::setGlassPreset,
+                    onCornerRadiusChange = vm::setCornerRadiusDp,
+                    onGlassOpacityChange = vm::setGlassOpacity,
+                    onAnimateBgChange = vm::setAnimateBackground,
+                    onSpecularRimChange = vm::setShowSpecularRim,
                     onUnitChange = vm::setWeightUnit,
                     onSaveCustomApiKey = vm::setCustomGeminiApiKey,
                     onSelectGeminiModel = vm::setSelectedGeminiModel,
@@ -284,17 +348,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
         if (showBottomBar) {
             FloatingGlassBottomBar(
                 currentRoute = currentRoute,
-                onNavigate = { route ->
-                    if (route == Routes.SCAN) {
-                        navController.navigate(Routes.SCAN)
-                    } else {
-                        navController.navigate(route) {
-                            popUpTo(Routes.HOME) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    }
-                },
+                onNavigate = navigateTab,
                 hazeState = hazeState,
                 modifier = Modifier.align(Alignment.BottomCenter)
             )

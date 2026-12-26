@@ -147,13 +147,24 @@ class NutriLensViewModel(
     private val _weather = MutableStateFlow<com.example.nutrilens.data.remote.LocalWeather?>(null)
     val weather: StateFlow<com.example.nutrilens.data.remote.LocalWeather?> = _weather.asStateFlow()
 
+    private val _weatherError = MutableStateFlow<String?>(null)
+    val weatherError: StateFlow<String?> = _weatherError.asStateFlow()
+
     val weatherCity: StateFlow<String> = prefs.weatherCity
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
     init {
         viewModelScope.launch {
             prefs.weatherCity.collect { city ->
-                _weather.value = container.weatherService.fetchCurrentWeather(city)
+                val cleaned = city.trim()
+                val fetched = container.weatherService.fetchCurrentWeather(cleaned)
+                if (fetched != null) {
+                    _weather.value = fetched
+                } else if (cleaned.isNotEmpty()) {
+                    // Recover gracefully if an invalid city was saved earlier
+                    _weather.value = container.weatherService.fetchCurrentWeather("")
+                    _weatherError.value = "Couldn't find \"$cleaned\". Showing nearby weather."
+                }
             }
         }
     }
@@ -161,9 +172,27 @@ class NutriLensViewModel(
     fun setWeatherCity(city: String) {
         viewModelScope.launch {
             val cleaned = city.trim()
-            prefs.setWeatherCity(cleaned)
-            _weather.value = container.weatherService.fetchCurrentWeather(cleaned)
+            if (cleaned.isEmpty()) {
+                _weatherError.value = null
+                prefs.setWeatherCity("")
+                val fallback = container.weatherService.fetchCurrentWeather("")
+                if (fallback != null) _weather.value = fallback
+                return@launch
+            }
+            val result = container.weatherService.fetchCurrentWeather(cleaned)
+            if (result != null) {
+                _weatherError.value = null
+                _weather.value = result
+                prefs.setWeatherCity(cleaned)
+            } else {
+                // Keep the previous valid weather card visible and tell the user why
+                _weatherError.value = "Couldn't find \"$cleaned\". Check the spelling and try again."
+            }
         }
+    }
+
+    fun clearWeatherError() {
+        _weatherError.value = null
     }
 
     fun refreshWeather() {

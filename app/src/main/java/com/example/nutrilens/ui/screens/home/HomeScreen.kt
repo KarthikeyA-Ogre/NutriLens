@@ -92,8 +92,10 @@ fun HomeScreen(
     favoriteMeals: List<com.example.nutrilens.data.preferences.SavedMealTemplate>,
     weather: LocalWeather?,
     weatherCity: String,
+    weatherError: String? = null,
     hazeState: HazeState?,
     onSetWeatherCity: (String) -> Unit,
+    onClearWeatherError: () -> Unit = {},
     onDeleteFoodLog: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddWater: (Int) -> Unit,
@@ -155,16 +157,16 @@ fun HomeScreen(
             }
         }
 
-        // Compact monochrome Weather & Hydration Tip strip (tap to set exact city)
-        if (weather != null) {
-            item {
-                GlassCard(
-                    hazeState = hazeState,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showCityDialog = true }
-                ) {
+        // Compact monochrome Weather & Hydration Tip strip (always tappable so users can fix city)
+        item {
+            GlassCard(
+                hazeState = hazeState,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showCityDialog = true }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -177,22 +179,44 @@ fun HomeScreen(
                         ) {
                             Icon(Icons.Rounded.WbSunny, contentDescription = null, tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                             Column {
-                                Text(
-                                    text = "${weather.city} • ${weather.temperatureC}°C • ${weather.condition}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = colors.textPrimary
-                                )
-                                Text(
-                                    text = "${weather.hydrationTip} (tap to change city)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textSecondary
-                                )
+                                if (weather != null) {
+                                    Text(
+                                        text = "${weather.city} • ${weather.temperatureC}°C • ${weather.condition}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "${weather.hydrationTip} (tap to change city)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Local weather unavailable",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "Tap to set your city or town",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
                             }
                         }
+                        if (weather != null) {
+                            Text(
+                                text = "${weather.humidityPct}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textTertiary
+                            )
+                        }
+                    }
+                    if (!weatherError.isNullOrBlank()) {
                         Text(
-                            text = "${weather.humidityPct}%",
+                            text = weatherError,
                             style = MaterialTheme.typography.labelSmall,
-                            color = colors.textTertiary
+                            color = colors.textPrimary.copy(alpha = 0.85f)
                         )
                     }
                 }
@@ -449,18 +473,39 @@ fun HomeScreen(
     }
 
     if (showCityDialog) {
-        var cityDraft by remember(weatherCity) { mutableStateOf(weatherCity.ifBlank { weather?.city.orEmpty() }) }
+        var cityDraft by remember(weatherCity, weather?.city) { mutableStateOf(weatherCity.ifBlank { weather?.city.orEmpty() }) }
         AlertDialog(
-            onDismissRequest = { showCityDialog = false },
+            onDismissRequest = {
+                onClearWeatherError()
+                showCityDialog = false
+            },
             title = { Text("Set Weather City") },
             text = {
-                OutlinedTextField(
-                    value = cityDraft,
-                    onValueChange = { cityDraft = it },
-                    label = { Text("Your city or town") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = cityDraft,
+                        onValueChange = { cityDraft = it },
+                        label = { Text("Your city or town") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (!weatherError.isNullOrBlank()) {
+                        Text(
+                            text = weatherError,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            onSetWeatherCity("")
+                            showCityDialog = false
+                        },
+                        contentPadding = PaddingValues(0.dp)
+                    ) {
+                        Text("Use auto location")
+                    }
+                }
             },
             confirmButton = {
                 TextButton(
@@ -471,7 +516,12 @@ fun HomeScreen(
                 ) { Text("Save") }
             },
             dismissButton = {
-                TextButton(onClick = { showCityDialog = false }) { Text("Cancel") }
+                TextButton(
+                    onClick = {
+                        onClearWeatherError()
+                        showCityDialog = false
+                    }
+                ) { Text("Cancel") }
             }
         )
     }

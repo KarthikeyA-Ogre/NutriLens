@@ -46,11 +46,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import android.view.HapticFeedbackConstants
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -90,7 +90,7 @@ fun FloatingGlassBottomBar(
 ) {
     val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
-    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
     val context = LocalContext.current
     val density = LocalDensity.current
 
@@ -151,7 +151,7 @@ fun FloatingGlassBottomBar(
                                 val idx = (offset.x / slotWidthPx).toInt().coerceIn(0, barTabs.lastIndex)
                                 dragIndex = idx
                                 if (appearance.hapticFeedback) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                                 }
                                 if (appearance.soundFeedback) {
                                     SoundFeedback.playTick(context)
@@ -161,6 +161,9 @@ fun FloatingGlassBottomBar(
                                 val targetRoute = barTabs[dragIndex]
                                 isScrubbing = false
                                 if (targetRoute != currentRoute) {
+                                    if (appearance.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                                    }
                                     if (appearance.soundFeedback) {
                                         SoundFeedback.playTap(context)
                                     }
@@ -175,7 +178,7 @@ fun FloatingGlassBottomBar(
                                 if (idx != dragIndex) {
                                     dragIndex = idx
                                     if (appearance.hapticFeedback) {
-                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     }
                                     if (appearance.soundFeedback) {
                                         SoundFeedback.playTick(context)
@@ -289,7 +292,7 @@ fun FloatingGlassBottomBar(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (appearance.soundFeedback) SoundFeedback.playTap(context)
-                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (appearance.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             onNavigate(Routes.HOME)
                         }
                     )
@@ -302,7 +305,7 @@ fun FloatingGlassBottomBar(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (appearance.soundFeedback) SoundFeedback.playTap(context)
-                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (appearance.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             onNavigate(Routes.PROGRESS)
                         }
                     )
@@ -316,7 +319,7 @@ fun FloatingGlassBottomBar(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (appearance.soundFeedback) SoundFeedback.playTap(context)
-                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (appearance.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             onNavigate(Routes.LOG)
                         }
                     )
@@ -329,7 +332,7 @@ fun FloatingGlassBottomBar(
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (appearance.soundFeedback) SoundFeedback.playTap(context)
-                            if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (appearance.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                             onNavigate(Routes.PROFILE)
                         }
                     )
@@ -373,7 +376,7 @@ fun FloatingGlassBottomBar(
                     indication = null,
                     onClick = {
                         if (appearance.soundFeedback) SoundFeedback.playTap(context)
-                        if (appearance.hapticFeedback) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (appearance.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         onNavigate(Routes.SCAN)
                     }
                 ),

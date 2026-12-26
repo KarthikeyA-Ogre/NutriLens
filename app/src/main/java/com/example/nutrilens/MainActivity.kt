@@ -102,6 +102,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val favoriteMeals by vm.favoriteMeals.collectAsStateWithLifecycle()
     val weather by vm.weather.collectAsStateWithLifecycle()
     val weatherCity by vm.weatherCity.collectAsStateWithLifecycle()
+    val weatherError by vm.weatherError.collectAsStateWithLifecycle()
     val scanState by vm.scanState.collectAsStateWithLifecycle()
     val isTestingGemini by vm.isTestingGemini.collectAsStateWithLifecycle()
     val geminiTestResult by vm.geminiTestResult.collectAsStateWithLifecycle()
@@ -230,8 +231,10 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     favoriteMeals = favoriteMeals,
                     weather = weather,
                     weatherCity = weatherCity,
+                    weatherError = weatherError,
                     hazeState = hazeState,
                     onSetWeatherCity = vm::setWeatherCity,
+                    onClearWeatherError = vm::clearWeatherError,
                     onDeleteFoodLog = vm::deleteFoodLog,
                     onToggleFavorite = vm::toggleFavoriteFromLog,
                     onAddWater = vm::addWater,

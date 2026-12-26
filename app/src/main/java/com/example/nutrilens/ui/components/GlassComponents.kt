@@ -1,6 +1,8 @@
 package com.example.nutrilens.ui.components
 
 import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -182,6 +184,7 @@ fun GlassButton(
     content: @Composable RowScope.() -> Unit
 ) {
     val appearance = LocalAppearanceConfig.current
+    val view = LocalView.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
@@ -207,7 +210,12 @@ fun GlassButton(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    if (appearance.hapticFeedback) {
+                        view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    onClick()
+                }
             ),
         hazeState = hazeState,
         cornerRadius = cornerRadius,

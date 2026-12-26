@@ -245,23 +245,23 @@ fun ProfileSetupScreen(
     onSave: (UserProfileEntity) -> Unit
 ) {
     val colors = LocalNutriColors.current
-    var name by remember { mutableStateOf(initialProfile?.name ?: "") }
-    var ageText by remember { mutableStateOf((initialProfile?.age ?: 25).toString()) }
-    var heightText by remember { mutableStateOf((initialProfile?.heightCm?.toInt() ?: 172).toString()) }
-    var weightText by remember { mutableStateOf((initialProfile?.weightKg?.toInt() ?: 70).toString()) }
-    var gender by remember {
+    var name by remember(initialProfile) { mutableStateOf(initialProfile?.name ?: "") }
+    var ageText by remember(initialProfile) { mutableStateOf((initialProfile?.age ?: 25).toString()) }
+    var heightText by remember(initialProfile) { mutableStateOf((initialProfile?.heightCm?.toInt() ?: 172).toString()) }
+    var weightText by remember(initialProfile) { mutableStateOf((initialProfile?.weightKg?.toInt() ?: 70).toString()) }
+    var gender by remember(initialProfile) {
         mutableStateOf(
             runCatching { Gender.valueOf(initialProfile?.gender ?: Gender.MALE.name) }
                 .getOrDefault(Gender.MALE)
         )
     }
-    var activity by remember {
+    var activity by remember(initialProfile) {
         mutableStateOf(
             runCatching { ActivityLevel.valueOf(initialProfile?.activityLevel ?: ActivityLevel.MODERATE.name) }
                 .getOrDefault(ActivityLevel.MODERATE)
         )
     }
-    var goalType by remember {
+    var goalType by remember(initialProfile) {
         mutableStateOf(
             runCatching { GoalType.valueOf(initialProfile?.goalType ?: GoalType.MAINTAIN.name) }
                 .getOrDefault(GoalType.MAINTAIN)

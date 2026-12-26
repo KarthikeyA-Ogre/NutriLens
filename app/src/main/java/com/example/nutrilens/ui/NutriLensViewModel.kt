@@ -167,6 +167,20 @@ class NutriLensViewModel(
             if (markOnboardingDone) {
                 prefs.setOnboardingCompleted(true)
             }
+            if (currentUser.value != null) {
+                container.firebaseSyncService.syncToCloud(
+                    profile = profile,
+                    foodLogs = allFoodLogs.value,
+                    weightLogs = weightLogs.value,
+                    exerciseByDate = exerciseKcalByDate.value,
+                    todayDateIso = _selectedDateIso.value,
+                    todayWaterMl = waterForSelectedDate.value
+                ).onSuccess {
+                    _syncMessage.value = "Profile & data synced to cloud."
+                }.onFailure { ex ->
+                    _syncMessage.value = "Saved locally. Cloud sync failed: ${ex.message ?: "Check Firestore rules"}"
+                }
+            }
         }
     }
 
@@ -520,9 +534,40 @@ class NutriLensViewModel(
             _authError.value = null
             _authStatus.value = null
             container.firebaseSyncService.signInWithEmail(email, password).fold(
-                onSuccess = {
+                onSuccess = { user ->
+                    _syncMessage.value = "Signed in as ${user.email}. Syncing…"
+                    // Automatically pull cloud profile & logs; if cloud is empty, push local data up.
+                    container.firebaseSyncService.pullFromCloud()
+                        .onSuccess { snapshot ->
+                            if (snapshot.profile != null) {
+                                repo.saveUserProfile(snapshot.profile)
+                                prefs.setOnboardingCompleted(true)
+                                if (snapshot.foodLogs.isNotEmpty()) repo.addFoodLogs(snapshot.foodLogs)
+                                snapshot.weightLogs.forEach { repo.addWeightLog(it.date, it.weightKg, it.note) }
+                                snapshot.exerciseByDate.forEach { (date, kcal) ->
+                                    prefs.resetExerciseCalories(date)
+                                    prefs.addExerciseCalories(date, kcal)
+                                }
+                                _syncMessage.value = "Welcome back, ${snapshot.profile.name}! Synced ${snapshot.foodLogs.size} meals from cloud."
+                            } else {
+                                container.firebaseSyncService.syncToCloud(
+                                    profile = userProfile.value,
+                                    foodLogs = allFoodLogs.value,
+                                    weightLogs = weightLogs.value,
+                                    exerciseByDate = exerciseKcalByDate.value,
+                                    todayDateIso = _selectedDateIso.value,
+                                    todayWaterMl = waterForSelectedDate.value
+                                ).onSuccess {
+                                    _syncMessage.value = "Signed in & backed up your local profile to cloud."
+                                }.onFailure { ex ->
+                                    _syncMessage.value = "Signed in, backup failed: ${ex.message ?: "Publish firestore.rules"}"
+                                }
+                            }
+                        }
+                        .onFailure { ex ->
+                            _syncMessage.value = "Signed in, sync failed: ${ex.message ?: "Publish firestore.rules"}"
+                        }
                     _authLoading.value = false
-                    _syncMessage.value = "Signed in as ${it.email}"
                     onSuccess()
                 },
                 onFailure = { ex ->
@@ -539,9 +584,21 @@ class NutriLensViewModel(
             _authError.value = null
             _authStatus.value = null
             container.firebaseSyncService.signUpWithEmail(email, password).fold(
-                onSuccess = {
+                onSuccess = { user ->
+                    _syncMessage.value = "Account created for ${user.email}. Backing up…"
+                    container.firebaseSyncService.syncToCloud(
+                        profile = userProfile.value,
+                        foodLogs = allFoodLogs.value,
+                        weightLogs = weightLogs.value,
+                        exerciseByDate = exerciseKcalByDate.value,
+                        todayDateIso = _selectedDateIso.value,
+                        todayWaterMl = waterForSelectedDate.value
+                    ).onSuccess {
+                        _syncMessage.value = "Account created & profile backed up to cloud."
+                    }.onFailure { ex ->
+                        _syncMessage.value = "Account created, backup failed: ${ex.message ?: "Publish firestore.rules"}"
+                    }
                     _authLoading.value = false
-                    _syncMessage.value = "Account created for ${it.email}"
                     onSuccess()
                 },
                 onFailure = { ex ->

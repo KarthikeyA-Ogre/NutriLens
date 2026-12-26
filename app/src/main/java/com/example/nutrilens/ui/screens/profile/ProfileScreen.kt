@@ -786,6 +786,59 @@ fun ProfileScreen(
             }
         }
 
+        // Meal Photos & Storage card (shows private storage location, live size, 1-tap clear)
+        item {
+            val context = LocalContext.current
+            var storageVersion by remember { mutableStateOf(0) }
+            val photoStats = remember(storageVersion) {
+                val dir = java.io.File(context.filesDir, "meal_photos")
+                val files = dir.listFiles()?.filter { it.isFile } ?: emptyList()
+                val bytes = files.sumOf { it.length() }
+                Pair(files.size, bytes)
+            }
+            val photoCount = photoStats.first
+            val sizeLabel = remember(photoStats.second) {
+                val mb = photoStats.second / (1024.0 * 1024.0)
+                if (mb >= 0.1) String.format(java.util.Locale.US, "%.1f MB", mb)
+                else "${(photoStats.second / 1024L).coerceAtLeast(0L)} KB"
+            }
+            var photoNotice by remember { mutableStateOf<String?>(null) }
+
+            GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Photo Storage", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Text(
+                        text = "100% private: meal photos are saved inside NutriLens internal app storage (files/meal_photos/), never shown in your Gallery, and never uploaded.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textSecondary
+                    )
+                    Text(
+                        text = if (photoCount == 0) "No meal photos stored" else "$photoCount photo${if (photoCount == 1) "" else "s"} • $sizeLabel",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = colors.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    GlassButton(
+                        onClick = {
+                            val dir = java.io.File(context.filesDir, "meal_photos")
+                            val deleted = dir.listFiles()?.count { it.isFile && it.delete() } ?: 0
+                            storageVersion++
+                            photoNotice = if (deleted > 0) "Cleared $deleted photo${if (deleted == 1) "" else "s"}. Meal logs kept." else "No photos to clear."
+                        },
+                        enabled = photoCount > 0,
+                        hazeState = hazeState,
+                        contentPadding = PaddingValues(vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Clear Meal Photos", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                    }
+                    if (!photoNotice.isNullOrBlank()) {
+                        Text(photoNotice!!, style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                    }
+                }
+            }
+        }
+
         // Export Diary CSV
         item {
             GlassButton(

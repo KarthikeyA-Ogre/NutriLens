@@ -74,6 +74,7 @@ import com.example.nutrilens.domain.NutritionCalculator
 import com.example.nutrilens.ui.components.CalorieRing
 import com.example.nutrilens.ui.components.GlassCard
 import com.example.nutrilens.ui.components.MacroProgressBar
+import com.example.nutrilens.ui.components.liquidShimmer
 import com.example.nutrilens.ui.theme.CarbsColor
 import com.example.nutrilens.ui.theme.FatColor
 import com.example.nutrilens.ui.theme.LocalNutriColors
@@ -199,6 +200,21 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.textSecondary
                                     )
+                                } else if (weatherError.isNullOrBlank()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.55f)
+                                                .height(12.dp)
+                                                .liquidShimmer()
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.75f)
+                                                .height(9.dp)
+                                                .liquidShimmer()
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text = "Local weather unavailable",

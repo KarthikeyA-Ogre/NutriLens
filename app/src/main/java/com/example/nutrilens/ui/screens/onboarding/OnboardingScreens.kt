@@ -88,7 +88,7 @@ fun OnboardingScreen(
         listOf(
             OnboardingSlide(
                 title = "Snap Any Meal",
-                subtitle = "Take one photo of any plate. We identify each dish and estimate calories and macros.",
+                subtitle = "Take one photo of any plate to identify dishes, calories, and macros. Photos stay private in internal app storage — never in your Gallery or uploaded.",
                 icon = Icons.Rounded.CameraAlt,
                 accent = Color.White
             ),

@@ -15,8 +15,11 @@ import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.core.content.FileProvider
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -49,9 +52,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Search
@@ -146,6 +151,8 @@ fun ScanScreen(
     val context = LocalContext.current
     var mode by remember { mutableStateOf(initialMode) }
     var flashOn by remember { mutableStateOf(false) }
+    var useFrontCamera by remember { mutableStateOf(false) }
+    var pendingSystemPhoto by remember { mutableStateOf<File?>(null) }
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -164,6 +171,34 @@ fun ScanScreen(
     ) { uri ->
         if (uri != null) {
             onAnalyzeImageUri(uri)
+        }
+    }
+
+    val systemCameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val file = pendingSystemPhoto
+        pendingSystemPhoto = null
+        if (success && file != null && file.exists()) {
+            onAnalyzeImageFile(file)
+        } else {
+            file?.delete()
+        }
+    }
+
+    fun launchSystemCamera() {
+        runCatching {
+            val file = File.createTempFile("syscam_", ".jpg", context.cacheDir)
+            pendingSystemPhoto = file
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file
+            )
+            systemCameraLauncher.launch(uri)
+        }.onFailure {
+            pendingSystemPhoto?.delete()
+            pendingSystemPhoto = null
         }
     }
 
@@ -219,6 +254,7 @@ fun ScanScreen(
                 } else {
                     CameraPreviewPane(
                         mode = mode,
+                        useFrontCamera = useFrontCamera,
                         isAnalyzing = isAnalyzing,
                         onImageCaptureReady = { imageCapture = it },
                         onCameraReady = { cameraRef = it },
@@ -288,18 +324,36 @@ fun ScanScreen(
                 }
 
                 if (mode != ScanMode.MANUAL && hasCameraPermission) {
-                    IconButton(
-                        onClick = { flashOn = !flashOn },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.48f))
-                    ) {
-                        Icon(
-                            if (flashOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                            contentDescription = "Toggle flash",
-                            tint = if (flashOn) Color.White else Color.White.copy(alpha = 0.6f)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        IconButton(
+                            onClick = {
+                                flashOn = false
+                                useFrontCamera = !useFrontCamera
+                            },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.48f))
+                        ) {
+                            Icon(
+                                Icons.Rounded.Cameraswitch,
+                                contentDescription = "Switch camera",
+                                tint = Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = { flashOn = !flashOn },
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black.copy(alpha = 0.48f))
+                        ) {
+                            Icon(
+                                if (flashOn) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
+                                contentDescription = "Toggle flash",
+                                tint = if (flashOn) Color.White else Color.White.copy(alpha = 0.6f)
+                            )
+                        }
                     }
                 } else {
                     Spacer(modifier = Modifier.size(44.dp))
@@ -388,7 +442,20 @@ fun ScanScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.size(54.dp))
+                IconButton(
+                    onClick = { launchSystemCamera() },
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                ) {
+                    Icon(
+                        Icons.Rounded.PhotoCamera,
+                        contentDescription = "Open device camera app",
+                        tint = Color.White
+                    )
+                }
             }
         }
 
@@ -661,6 +728,7 @@ private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
 @Composable
 private fun CameraPreviewPane(
     mode: ScanMode,
+    useFrontCamera: Boolean,
     isAnalyzing: Boolean,
     onImageCaptureReady: (ImageCapture) -> Unit,
     onCameraReady: (Camera) -> Unit,
@@ -680,15 +748,21 @@ private fun CameraPreviewPane(
         }
     }
 
-    LaunchedEffect(mode, lifecycleOwner) {
+    LaunchedEffect(mode, useFrontCamera, lifecycleOwner) {
         val providerFuture = ProcessCameraProvider.getInstance(context)
         providerFuture.addListener({
             val provider = providerFuture.get()
-            val preview = Preview.Builder().build().also {
-                it.surfaceProvider = previewView.surfaceProvider
-            }
+            val resolutionSelector = ResolutionSelector.Builder()
+                .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
+                .build()
+            val preview = Preview.Builder()
+                .setResolutionSelector(resolutionSelector)
+                .build().also {
+                    it.surfaceProvider = previewView.surfaceProvider
+                }
             val capture = ImageCapture.Builder()
-                .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+                .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+                .setResolutionSelector(resolutionSelector)
                 .build()
             onImageCaptureReady(capture)
 
@@ -725,12 +799,17 @@ private fun CameraPreviewPane(
                     }
             } else null
 
+            val selector = if (useFrontCamera) {
+                CameraSelector.DEFAULT_FRONT_CAMERA
+            } else {
+                CameraSelector.DEFAULT_BACK_CAMERA
+            }
             val camera = runCatching {
                 provider.unbindAll()
                 if (analysis != null) {
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture, analysis)
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture, analysis)
                 } else {
-                    provider.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, capture)
+                    provider.bindToLifecycle(lifecycleOwner, selector, preview, capture)
                 }
             }.getOrNull()
             if (camera != null) onCameraReady(camera)

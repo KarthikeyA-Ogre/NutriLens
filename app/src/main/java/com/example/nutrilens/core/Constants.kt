@@ -32,8 +32,8 @@ object Constants {
     const val GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
     const val OPEN_FOOD_FACTS_BASE_URL = "https://world.openfoodfacts.org/api/v2/product"
 
-    const val IMAGE_MAX_DIMENSION_PX = 1024
-    const val IMAGE_JPEG_QUALITY = 82
+    const val IMAGE_MAX_DIMENSION_PX = 1280
+    const val IMAGE_JPEG_QUALITY = 88
     const val LOW_CONFIDENCE_THRESHOLD = 0.6
     const val DEFAULT_WATER_GOAL_ML = 2500
     const val DEFAULT_FIBER_GOAL_G = 30

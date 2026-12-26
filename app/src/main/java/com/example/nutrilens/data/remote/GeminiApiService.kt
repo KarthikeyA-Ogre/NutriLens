@@ -178,6 +178,82 @@ class GeminiApiService(
         )
     }
 
+    /**
+     * Text-only nutrition estimator for Manual mode: user provides food name & grams,
+     * Gemini returns accurate per-100g calories + protein/carbs/fat/fiber so the app
+     * scales all numbers consistently.
+     */
+    suspend fun estimateFoodByName(
+        foodName: String,
+        grams: Double
+    ): GeminiScanOutcome = withContext(Dispatchers.IO) {
+        if (resolveApiKey().isBlank()) {
+            return@withContext GeminiScanOutcome.Failure(ScanError.MissingApiKey)
+        }
+        val cleanName = foodName.trim()
+        val safeGrams = grams.coerceIn(1.0, 5000.0)
+        val prompt = """
+            You are an expert nutritionist. Estimate accurate per-100g cooked nutrition values for this food:
+            Food: "$cleanName"
+            Portion entered by user: ${safeGrams.toInt()} grams.
+            Support both Indian and international dishes.
+            Return ONE item with:
+            - name: concise common name for "$cleanName"
+            - estimated_weight_g: $safeGrams
+            - kcal_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, fiber_per_100g: realistic per-100g cooked values
+            - confidence: 0.0 to 1.0
+            - notes: brief preparation assumption (e.g. cooked, grilled, standard recipe)
+            Return ONLY valid JSON matching the schema.
+        """.trimIndent()
+
+        val bodyJson = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") {
+                        add(buildJsonObject { put("text", prompt) })
+                    }
+                })
+            }
+            putJsonObject("generationConfig") {
+                put("temperature", 0.1)
+                put("maxOutputTokens", 1024)
+                put("responseMimeType", "application/json")
+                put("responseSchema", buildResponseSchema())
+            }
+        }.toString()
+
+        val modelsToTry = resolveModelsToTry()
+        var lastError: ScanError = ScanError.InvalidResponse("Unknown error")
+        for ((index, model) in modelsToTry.withIndex()) {
+            when (val http = executeGenerateContent(bodyJson, model)) {
+                is HttpCallResult.Success -> {
+                    when (val parsed = GeminiJsonParser.parseFoodResponse(http.text)) {
+                        is ParsedGeminiResult.Success -> {
+                            val adjusted = parsed.items.map {
+                                it.copy(baseGrams = safeGrams, multiplier = 1.0)
+                            }
+                            return@withContext GeminiScanOutcome.Success(adjusted, parsed.summary)
+                        }
+                        is ParsedGeminiResult.Failure -> {
+                            lastError = parsed.error
+                            if (index < modelsToTry.lastIndex) delay(400L)
+                        }
+                    }
+                }
+                is HttpCallResult.Failure -> {
+                    lastError = http.error
+                    val retryable = http.statusCode in setOf(404, 429, 500, 502, 503, 504) ||
+                        http.error is ScanError.Timeout
+                    if (!retryable || index == modelsToTry.lastIndex) {
+                        return@withContext GeminiScanOutcome.Failure(http.error)
+                    }
+                    delay(500L)
+                }
+            }
+        }
+        GeminiScanOutcome.Failure(lastError)
+    }
+
     private fun buildFoodPrompt(extraContext: String): String {
         val contextLine = if (extraContext.isNotBlank()) {
             "\nUser-provided context (incorporate carefully): ${extraContext.trim()}"

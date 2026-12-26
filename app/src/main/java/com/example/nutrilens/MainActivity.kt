@@ -10,8 +10,6 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -194,16 +192,16 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 startDestination = startDestination,
                 modifier = Modifier.fillMaxSize(),
                 enterTransition = {
-                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                    fadeIn(animationSpec = tween(110, easing = FastOutSlowInEasing))
                 },
                 exitTransition = {
-                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(80, easing = FastOutSlowInEasing))
                 },
                 popEnterTransition = {
-                    fadeIn(animationSpec = tween(180, easing = FastOutSlowInEasing))
+                    fadeIn(animationSpec = tween(110, easing = FastOutSlowInEasing))
                 },
                 popExitTransition = {
-                    fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing))
+                    fadeOut(animationSpec = tween(80, easing = FastOutSlowInEasing))
                 }
             ) {
             composable(Routes.ONBOARDING) {
@@ -382,21 +380,10 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
 
             composable(
                 route = Routes.SCAN,
-                enterTransition = {
-                    fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                        scaleIn(initialScale = 0.96f, animationSpec = tween(180, easing = FastOutSlowInEasing))
-                },
-                exitTransition = {
-                    fadeOut(tween(140, easing = FastOutSlowInEasing)) +
-                        scaleOut(targetScale = 0.97f, animationSpec = tween(140, easing = FastOutSlowInEasing))
-                },
-                popEnterTransition = {
-                    fadeIn(tween(180, easing = FastOutSlowInEasing))
-                },
-                popExitTransition = {
-                    fadeOut(tween(140, easing = FastOutSlowInEasing)) +
-                        scaleOut(targetScale = 0.97f, animationSpec = tween(140, easing = FastOutSlowInEasing))
-                }
+                enterTransition = { fadeIn(tween(130, easing = FastOutSlowInEasing)) },
+                exitTransition = { fadeOut(tween(90, easing = FastOutSlowInEasing)) },
+                popEnterTransition = { fadeIn(tween(120, easing = FastOutSlowInEasing)) },
+                popExitTransition = { fadeOut(tween(90, easing = FastOutSlowInEasing)) }
             ) {
                 ScanScreen(
                     initialMode = scanInitialMode,
@@ -423,6 +410,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onAnalyzeImageUri = vm::analyzeImageUri,
                     onBarcodeDetected = vm::lookupBarcode,
                     onSelectManualFood = vm::openManualDraft,
+                    onEstimateManualFood = vm::estimateManualFood,
                     onUpdateDraftItem = vm::updateDraftItem,
                     onDeleteDraftItem = vm::deleteDraftItem,
                     onAddDraftItem = vm::addDraftItem,

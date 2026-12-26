@@ -164,6 +164,7 @@ fun ScanScreen(
     onAnalyzeImageUri: (Uri) -> Unit,
     onBarcodeDetected: (String) -> Unit,
     onSelectManualFood: (DraftFoodItem) -> Unit,
+    onEstimateManualFood: (String, Double) -> Unit = { _, _ -> },
     onUpdateDraftItem: (DraftFoodItem) -> Unit,
     onDeleteDraftItem: (String) -> Unit,
     onAddDraftItem: (DraftFoodItem) -> Unit,
@@ -278,7 +279,8 @@ fun ScanScreen(
             mode == ScanMode.MANUAL -> {
                 ManualFoodPickerPane(
                     hazeState = hazeState,
-                    onPick = onSelectManualFood
+                    onPick = onSelectManualFood,
+                    onEstimate = onEstimateManualFood
                 )
             }
             !hasCameraPermission -> {
@@ -636,7 +638,10 @@ fun ScanScreen(
         }
 
         if (isAnalyzing) {
-            AnalyzingLiquidOverlay(isBarcode = mode == ScanMode.BARCODE)
+            AnalyzingLiquidOverlay(
+                isBarcode = mode == ScanMode.BARCODE,
+                isManual = mode == ScanMode.MANUAL
+            )
         }
 
         // Busy / quota popup suggesting user's own free Gemini API key,
@@ -790,12 +795,12 @@ fun ScanScreen(
 }
 
 @Composable
-private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
-    val stages = remember(isBarcode) {
-        if (isBarcode) {
-            listOf("Scanning barcode…", "Looking up product…")
-        } else {
-            listOf("Examining plate…", "Identifying dishes…", "Estimating portions…", "Calculating macros…")
+private fun AnalyzingLiquidOverlay(isBarcode: Boolean, isManual: Boolean = false) {
+    val stages = remember(isBarcode, isManual) {
+        when {
+            isBarcode -> listOf("Scanning barcode…", "Looking up product…")
+            isManual -> listOf("Looking up food…", "Calculating macros…")
+            else -> listOf("Examining plate…", "Identifying dishes…", "Estimating portions…", "Calculating macros…")
         }
     }
     var stageIndex by remember { mutableIntStateOf(0) }
@@ -1170,12 +1175,13 @@ private fun CameraPermissionDeniedPane(
 @Composable
 private fun ManualFoodPickerPane(
     hazeState: HazeState?,
-    onPick: (DraftFoodItem) -> Unit
+    onPick: (DraftFoodItem) -> Unit,
+    onEstimate: (String, Double) -> Unit = { _, _ -> }
 ) {
     val colors = LocalNutriColors.current
     var query by remember { mutableStateOf("") }
     var customName by remember { mutableStateOf("") }
-    var customKcal by remember { mutableStateOf("") }
+    var customGrams by remember { mutableStateOf("100") }
 
     val filtered = remember(query) { CommonFoodsDatabase.search(query) }
 
@@ -1209,12 +1215,18 @@ private fun ManualFoodPickerPane(
         item {
             GlassCard(hazeState = hazeState, tintColor = Color(0x8818181B), modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Custom Quick Add", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text("Estimate Any Food", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    Text(
+                        "Enter the food name and grams — we'll calculate calories, protein, carbs, and fat.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFA1A1AA)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(
                             value = customName,
                             onValueChange = { customName = it },
                             label = { Text("Food name") },
+                            placeholder = { Text("e.g. Chicken curry") },
                             singleLine = true,
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedTextColor = Color.White,
@@ -1225,9 +1237,9 @@ private fun ManualFoodPickerPane(
                             modifier = Modifier.weight(1.4f)
                         )
                         OutlinedTextField(
-                            value = customKcal,
-                            onValueChange = { customKcal = it.filter { ch -> ch.isDigit() } },
-                            label = { Text("kcal") },
+                            value = customGrams,
+                            onValueChange = { customGrams = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                            label = { Text("Grams") },
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1241,22 +1253,9 @@ private fun ManualFoodPickerPane(
                     }
                     GlassButton(
                         onClick = {
-                            val kcal = customKcal.toDoubleOrNull() ?: 0.0
-                            if (customName.isNotBlank() && kcal > 0) {
-                                onPick(
-                                    DraftFoodItem(
-                                        localId = UUID.randomUUID().toString(),
-                                        name = customName.trim(),
-                                        baseGrams = 100.0,
-                                        kcalPer100g = kcal,
-                                        proteinPer100g = 0.0,
-                                        carbsPer100g = 0.0,
-                                        fatPer100g = 0.0,
-                                        fiberPer100g = 0.0,
-                                        confidence = 1.0,
-                                        notes = "Custom entry"
-                                    )
-                                )
+                            val grams = customGrams.toDoubleOrNull() ?: 0.0
+                            if (customName.isNotBlank() && grams > 0) {
+                                onEstimate(customName.trim(), grams)
                             }
                         },
                         tintColor = Color.White,
@@ -1265,7 +1264,7 @@ private fun ManualFoodPickerPane(
                     ) {
                         Icon(Icons.Rounded.Add, contentDescription = null, tint = Color(0xFF09090B), modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.size(6.dp))
-                        Text("Add Custom Item", color = Color(0xFF09090B), style = MaterialTheme.typography.labelLarge)
+                        Text("Calculate Macros & Add", color = Color(0xFF09090B), style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }

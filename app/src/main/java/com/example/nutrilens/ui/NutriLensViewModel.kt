@@ -552,6 +552,65 @@ class NutriLensViewModel(
         )
     }
 
+    /**
+     * Manual food calculator: user enters food name & grams, app checks the built-in
+     * offline database first and falls back to Gemini AI to estimate accurate calories,
+     * protein, carbs, fat, and fiber.
+     */
+    fun estimateManualFood(foodName: String, grams: Double) {
+        val cleanName = foodName.trim()
+        val safeGrams = grams.coerceIn(1.0, 5000.0)
+        if (cleanName.isEmpty()) return
+
+        // Fast exact/strong offline match in CommonFoodsDatabase first (0 ms, works offline!)
+        val offlineMatch = com.example.nutrilens.data.local.CommonFoodsDatabase.items.firstOrNull {
+            it.name.equals(cleanName, ignoreCase = true)
+        } ?: com.example.nutrilens.data.local.CommonFoodsDatabase.items.firstOrNull {
+            val itemLower = it.name.lowercase()
+            val qLower = cleanName.lowercase()
+            itemLower.startsWith(qLower) || itemLower.contains(" $qLower")
+        }
+        if (offlineMatch != null && cleanName.length >= 3) {
+            openManualDraft(
+                DraftFoodItem(
+                    localId = java.util.UUID.randomUUID().toString(),
+                    name = offlineMatch.name,
+                    baseGrams = safeGrams,
+                    kcalPer100g = offlineMatch.kcalPer100g,
+                    proteinPer100g = offlineMatch.proteinPer100g,
+                    carbsPer100g = offlineMatch.carbsPer100g,
+                    fatPer100g = offlineMatch.fatPer100g,
+                    fiberPer100g = offlineMatch.fiberPer100g,
+                    confidence = 0.95,
+                    notes = "Matched ${offlineMatch.category} reference • verify portion"
+                )
+            )
+            return
+        }
+
+        viewModelScope.launch {
+            _scanState.value = _scanState.value.copy(isAnalyzing = true, error = null)
+            when (val outcome = container.geminiApiService.estimateFoodByName(cleanName, safeGrams)) {
+                is GeminiScanOutcome.Success -> {
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = null,
+                        draftItems = outcome.items,
+                        draftPhotoPath = null,
+                        draftSummary = outcome.summary.ifBlank { "AI estimate for $cleanName" },
+                        lastJpegBytes = null
+                    )
+                }
+                is GeminiScanOutcome.Failure -> {
+                    _scanState.value = _scanState.value.copy(
+                        isAnalyzing = false,
+                        error = outcome.error
+                    )
+                }
+            }
+        }
+    }
+
     fun updateDraftItem(updated: DraftFoodItem) {
         val list = _scanState.value.draftItems ?: return
         _scanState.value = _scanState.value.copy(

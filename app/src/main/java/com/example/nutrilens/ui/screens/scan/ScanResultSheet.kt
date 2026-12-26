@@ -93,7 +93,7 @@ fun ScanResultSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = if (colors.isDark) Color(0xFF111827) else Color(0xFFF8FAFC),
+        containerColor = if (colors.isDark) Color(0xFF111113) else Color(0xFFF8F8FA),
         contentColor = colors.textPrimary,
         shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
     ) {
@@ -386,8 +386,9 @@ private fun DraftItemEditorCard(
                 onValueChange = { onUpdate(item.copy(multiplier = it.toDouble())) },
                 valueRange = 0.5f..3.0f,
                 colors = SliderDefaults.colors(
-                    thumbColor = MaterialTheme.colorScheme.primary,
-                    activeTrackColor = MaterialTheme.colorScheme.primary
+                    thumbColor = colors.textPrimary,
+                    activeTrackColor = colors.textPrimary,
+                    inactiveTrackColor = colors.textTertiary.copy(alpha = 0.28f)
                 )
             )
         }

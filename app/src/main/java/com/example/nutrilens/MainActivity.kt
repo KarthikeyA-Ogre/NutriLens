@@ -245,6 +245,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     hazeState = hazeState,
                     onSetWeatherCity = vm::setWeatherCity,
                     onClearWeatherError = vm::clearWeatherError,
+                    onUpdateFoodLog = vm::updateFoodLog,
                     onDeleteFoodLog = vm::deleteFoodLog,
                     onToggleFavorite = vm::toggleFavoriteFromLog,
                     onAddWater = vm::addWater,

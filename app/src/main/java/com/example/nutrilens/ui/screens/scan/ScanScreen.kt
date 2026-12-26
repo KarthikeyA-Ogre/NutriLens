@@ -176,7 +176,7 @@ fun ScanScreen(
 ) {
     val context = LocalContext.current
     var mode by remember { mutableStateOf(initialMode) }
-    var flashOption by remember { mutableStateOf(FlashOption.AUTO) }
+    var flashOption by remember { mutableStateOf(FlashOption.OFF) }
     var showGrid by remember { mutableStateOf(false) }
     var availableLenses by remember { mutableStateOf<List<CameraLensOption>>(emptyList()) }
     var selectedLens by remember { mutableStateOf<CameraLensOption?>(null) }
@@ -263,7 +263,8 @@ fun ScanScreen(
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var cameraRef by remember { mutableStateOf<Camera?>(null) }
 
-    // Keep ImageCapture flash mode and barcode torch in sync with user selection
+    // Keep ImageCapture flash mode and barcode torch in sync with user selection.
+    // Flash defaults to OFF so tap-to-focus metering never fires the flashlight unexpectedly.
     LaunchedEffect(flashOption, imageCapture, mode, cameraRef, cameraHasFlash) {
         imageCapture?.flashMode = flashOption.captureMode
         if (cameraHasFlash) {
@@ -407,45 +408,46 @@ fun ScanScreen(
                     }
                 }
 
-                if (mode != ScanMode.MANUAL && hasCameraPermission) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        IconButton(
-                            onClick = { showGrid = !showGrid },
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.48f))
-                        ) {
-                            Icon(
-                                if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
-                                contentDescription = "Toggle grid",
-                                tint = if (showGrid) Color.White else Color.White.copy(alpha = 0.65f),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                        if (cameraHasFlash) {
-                            IconButton(
-                                onClick = { flashOption = flashOption.next() },
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.Black.copy(alpha = 0.48f))
-                            ) {
-                                Icon(
-                                    when (flashOption) {
-                                        FlashOption.OFF -> Icons.Rounded.FlashOff
-                                        FlashOption.AUTO -> Icons.Rounded.FlashAuto
-                                        FlashOption.ON -> Icons.Rounded.FlashOn
-                                    },
-                                    contentDescription = "Flash: ${flashOption.label}",
-                                    tint = if (flashOption == FlashOption.OFF) Color.White.copy(alpha = 0.65f) else Color.White,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
+                if (mode != ScanMode.MANUAL && hasCameraPermission && cameraHasFlash) {
+                    IconButton(
+                        onClick = { flashOption = flashOption.next() },
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.48f))
+                    ) {
+                        Icon(
+                            when (flashOption) {
+                                FlashOption.OFF -> Icons.Rounded.FlashOff
+                                FlashOption.AUTO -> Icons.Rounded.FlashAuto
+                                FlashOption.ON -> Icons.Rounded.FlashOn
+                            },
+                            contentDescription = "Flash: ${flashOption.label}",
+                            tint = if (flashOption == FlashOption.OFF) Color.White.copy(alpha = 0.65f) else Color.White,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 } else {
                     Spacer(modifier = Modifier.size(42.dp))
+                }
+            }
+
+            // Grid toggle stacked cleanly below Flash so top-row buttons never overlap
+            if (mode != ScanMode.MANUAL && hasCameraPermission && !isAnalyzing) {
+                IconButton(
+                    onClick = { showGrid = !showGrid },
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.48f))
+                ) {
+                    Icon(
+                        if (showGrid) Icons.Rounded.GridOn else Icons.Rounded.GridOff,
+                        contentDescription = "Toggle grid",
+                        tint = if (showGrid) Color.White else Color.White.copy(alpha = 0.65f),
+                        modifier = Modifier.size(19.dp)
+                    )
                 }
             }
 
@@ -1018,7 +1020,7 @@ private fun CameraPreviewPane(
                 detectTapGestures { offset ->
                     val cam = activeCamera ?: return@detectTapGestures
                     val point = previewView.meteringPointFactory.createPoint(offset.x, offset.y)
-                    val action = FocusMeteringAction.Builder(point)
+                    val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
                         .setAutoCancelDuration(3, TimeUnit.SECONDS)
                         .build()
                     cam.cameraControl.startFocusAndMetering(action)

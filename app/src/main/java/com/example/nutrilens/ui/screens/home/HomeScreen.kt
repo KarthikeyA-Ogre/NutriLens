@@ -1,6 +1,7 @@
 package com.example.nutrilens.ui.screens.home
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Star
@@ -50,6 +53,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -102,6 +106,7 @@ fun HomeScreen(
     hazeState: HazeState?,
     onSetWeatherCity: (String) -> Unit,
     onClearWeatherError: () -> Unit = {},
+    onUpdateFoodLog: (FoodLogEntity) -> Unit = {},
     onDeleteFoodLog: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddWater: (Int) -> Unit,
@@ -121,6 +126,7 @@ fun HomeScreen(
     var showCityDialog by remember { mutableStateOf(false) }
     var showCustomExerciseDialog by remember { mutableStateOf(false) }
     var showCustomWaterDialog by remember { mutableStateOf(false) }
+    var editingLog by remember { mutableStateOf<FoodLogEntity?>(null) }
     val view = LocalView.current
     val greeting = when (Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) {
         in 5..11 -> "Good morning"
@@ -503,6 +509,7 @@ fun HomeScreen(
                     totals = mealTotals,
                     favoriteNames = favoriteMeals.map { it.name.lowercase() }.toSet(),
                     hazeState = hazeState,
+                    onEdit = { editingLog = it },
                     onDelete = onDeleteFoodLog,
                     onToggleFavorite = onToggleFavorite,
                     onAddClick = onOpenScan,
@@ -641,6 +648,101 @@ fun HomeScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCustomWaterDialog = false }) { Text("Cancel") }
+            }
+        )
+    }
+
+    editingLog?.let { log ->
+        var editName by remember(log.id) { mutableStateOf(log.name) }
+        var editGramsText by remember(log.id) { mutableStateOf(log.grams.roundToInt().toString()) }
+        var editMeal by remember(log.id) { mutableStateOf(MealType.fromString(log.mealType)) }
+        val parsedGrams = editGramsText.toDoubleOrNull()?.coerceAtLeast(1.0) ?: log.grams
+        val previewTotals = NutritionCalculator.calculate(
+            grams = parsedGrams,
+            kcalPer100g = log.kcalPer100g,
+            proteinPer100g = log.proteinPer100g,
+            carbsPer100g = log.carbsPer100g,
+            fatPer100g = log.fatPer100g,
+            fiberPer100g = log.fiberPer100g
+        )
+        AlertDialog(
+            onDismissRequest = { editingLog = null },
+            title = { Text("Edit Entry") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Food name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editGramsText,
+                        onValueChange = { v -> editGramsText = v.filter { it.isDigit() || it == '.' } },
+                        label = { Text("Grams") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "${previewTotals.calories.roundToInt()} kcal • P ${previewTotals.proteinG.roundToInt()}g  C ${previewTotals.carbsG.roundToInt()}g  F ${previewTotals.fatG.roundToInt()}g",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.textSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        MealType.entries.forEach { mt ->
+                            val selected = editMeal == mt
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else colors.textTertiary.copy(alpha = 0.16f)
+                                    )
+                                    .clickable { editMeal = mt }
+                                    .padding(vertical = 6.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = mt.label.take(5),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimary else colors.textPrimary,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onUpdateFoodLog(
+                            log.copy(
+                                name = editName.trim().ifBlank { log.name },
+                                grams = parsedGrams,
+                                mealType = editMeal.name
+                            )
+                        )
+                        editingLog = null
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(
+                        onClick = {
+                            onDeleteFoodLog(log)
+                            editingLog = null
+                        }
+                    ) { Text("Delete", color = NutriCoral) }
+                    TextButton(onClick = { editingLog = null }) { Text("Cancel") }
+                }
             }
         )
     }
@@ -844,18 +946,23 @@ private fun MealSectionCard(
     totals: MacroTotals,
     favoriteNames: Set<String>,
     hazeState: HazeState?,
+    onEdit: (FoodLogEntity) -> Unit = {},
     onDelete: (FoodLogEntity) -> Unit,
     onToggleFavorite: (FoodLogEntity) -> Unit,
     onAddClick: () -> Unit,
     onLongPressManual: () -> Unit = {}
 ) {
     val colors = LocalNutriColors.current
+    var expanded by remember(mealType) { mutableStateOf(true) }
 
     GlassCard(
         hazeState = hazeState,
         modifier = Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = {}, onLongClick = onLongPressManual)
+            .combinedClickable(
+                onClick = { if (logs.isNotEmpty()) expanded = !expanded },
+                onLongClick = onLongPressManual
+            )
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -863,14 +970,29 @@ private fun MealSectionCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(mealType.label, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
-                    Text(
-                        text = if (logs.isEmpty()) "No items • Hold for manual" else "${totals.calories.roundToInt()} kcal • ${logs.size} item${if (logs.size == 1) "" else "s"}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textSecondary
-                    )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(mealType.label, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                        Text(
+                            text = if (logs.isEmpty()) "No items • Hold for manual" else "${totals.calories.roundToInt()} kcal • ${logs.size} item${if (logs.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                    }
+                    if (logs.isNotEmpty()) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Collapse ${mealType.label}" else "Expand ${mealType.label}",
+                            tint = colors.textSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
+                Spacer(modifier = Modifier.size(8.dp))
                 Box(
                     modifier = Modifier
                         .clip(CircleShape)
@@ -890,13 +1012,20 @@ private fun MealSectionCard(
                 }
             }
 
-            logs.forEach { log ->
-                SwipeableFoodRow(
-                    log = log,
-                    onDelete = { onDelete(log) },
-                    isFavorite = log.name.lowercase() in favoriteNames,
-                    onToggleFavorite = { onToggleFavorite(log) }
-                )
+            AnimatedVisibility(visible = expanded && logs.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    logs.forEach { log ->
+                        key(log.id) {
+                            SwipeableFoodRow(
+                                log = log,
+                                onDelete = { onDelete(log) },
+                                onClick = { onEdit(log) },
+                                isFavorite = log.name.lowercase() in favoriteNames,
+                                onToggleFavorite = { onToggleFavorite(log) }
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -917,24 +1046,31 @@ fun SwipeableFoodRow(
     LaunchedEffect(dismissState.currentValue) {
         if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
             onDelete()
+            dismissState.snapTo(SwipeToDismissBoxValue.Settled)
         }
     }
 
     val totals = NutritionCalculator.forFoodLog(log)
+    val isSwipingLeft = dismissState.dismissDirection == SwipeToDismissBoxValue.EndToStart
 
     SwipeToDismissBox(
         state = dismissState,
         enableDismissFromStartToEnd = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)),
         backgroundContent = {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(NutriCoral.copy(alpha = 0.85f))
-                    .padding(horizontal = 20.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = Color.White)
+            if (isSwipingLeft) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(NutriCoral.copy(alpha = 0.88f))
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterEnd
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = Color.White)
+                }
             }
         }
     ) {
@@ -942,7 +1078,7 @@ fun SwipeableFoodRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(if (colors.isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.55f))
+                .background(if (colors.isDark) Color(0xFF18181B) else Color.White)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,

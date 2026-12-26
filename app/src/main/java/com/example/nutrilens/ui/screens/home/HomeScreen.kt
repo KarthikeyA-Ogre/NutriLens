@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.example.nutrilens.core.Constants
 import com.example.nutrilens.core.DateUtils
+import com.example.nutrilens.data.local.CommonFoodsDatabase
 import com.example.nutrilens.data.local.FoodLogEntity
 import com.example.nutrilens.data.local.UserProfileEntity
 import com.example.nutrilens.domain.MacroTotals
@@ -115,6 +116,7 @@ fun HomeScreen(
     onResetExercise: () -> Unit,
     onRelogFavorite: (com.example.nutrilens.data.preferences.SavedMealTemplate) -> Unit,
     onQuickAdd: (String, MealType, Int) -> Unit,
+    onQuickAddEstimate: (String, MealType, Double) -> Unit = { _, _, _ -> },
     onCopyYesterday: () -> Unit,
     onOpenScan: () -> Unit,
     onOpenManualScan: (MealType) -> Unit = { onOpenScan() }
@@ -525,7 +527,11 @@ fun HomeScreen(
     if (showQuickAddDialog) {
         QuickAddCaloriesDialog(
             onDismiss = { showQuickAddDialog = false },
-            onConfirm = { name, meal, kcal ->
+            onConfirmEstimate = { name, meal, grams ->
+                showQuickAddDialog = false
+                onQuickAddEstimate(name, meal, grams)
+            },
+            onConfirmExactCalories = { name, meal, kcal ->
                 onQuickAdd(name, meal, kcal)
                 showQuickAddDialog = false
             }
@@ -751,34 +757,90 @@ fun HomeScreen(
 @Composable
 private fun QuickAddCaloriesDialog(
     onDismiss: () -> Unit,
-    onConfirm: (String, MealType, Int) -> Unit
+    onConfirmEstimate: (String, MealType, Double) -> Unit,
+    onConfirmExactCalories: (String, MealType, Int) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
+    var gramsText by remember { mutableStateOf("200") }
     var kcalText by remember { mutableStateOf("") }
+    var manualExactKcalMode by remember { mutableStateOf(false) }
     var selectedMeal by remember {
         mutableStateOf(MealType.guessForCurrentHour(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)))
     }
 
+    val cleanQuery = name.trim()
+    val parsedGrams = gramsText.toDoubleOrNull()?.coerceIn(1.0, 5000.0) ?: 0.0
+    val offlineMatch = remember(cleanQuery) {
+        if (cleanQuery.length < 3) null
+        else CommonFoodsDatabase.items.firstOrNull {
+            it.name.equals(cleanQuery, ignoreCase = true)
+        } ?: CommonFoodsDatabase.items.firstOrNull {
+            val itemLower = it.name.lowercase()
+            val qLower = cleanQuery.lowercase()
+            itemLower.startsWith(qLower) || itemLower.contains(" $qLower")
+        }
+    }
+    val offlinePreview = remember(offlineMatch, parsedGrams) {
+        if (offlineMatch != null && parsedGrams > 0.0) {
+            NutritionCalculator.calculate(
+                grams = parsedGrams,
+                kcalPer100g = offlineMatch.kcalPer100g,
+                proteinPer100g = offlineMatch.proteinPer100g,
+                carbsPer100g = offlineMatch.carbsPer100g,
+                fatPer100g = offlineMatch.fatPer100g,
+                fiberPer100g = offlineMatch.fiberPer100g
+            )
+        } else null
+    }
+
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Quick Add Calories") },
+        title = {
+            Text(if (manualExactKcalMode) "Quick Add Exact kcal" else "Quick Add Food")
+        },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Label (e.g. Black Coffee)") },
+                    label = { Text(if (manualExactKcalMode) "Label (e.g. Protein Bar)" else "Food name (e.g. Biryani)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = kcalText,
-                    onValueChange = { kcalText = it.filter(Char::isDigit) },
-                    label = { Text("Calories (kcal)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!manualExactKcalMode) {
+                    OutlinedTextField(
+                        value = gramsText,
+                        onValueChange = { gramsText = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        label = { Text("Portion weight (grams)") },
+                        placeholder = { Text("e.g. 250") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (offlineMatch != null && offlinePreview != null) {
+                        Text(
+                            text = "Offline match (${offlineMatch.name}): ${offlinePreview.calories.roundToInt()} kcal • P ${offlinePreview.proteinG.roundToInt()}g  C ${offlinePreview.carbsG.roundToInt()}g  F ${offlinePreview.fatG.roundToInt()}g",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else {
+                        Text(
+                            text = "Uses built-in food library offline, or Gemini AI for custom dishes to calculate kcal, protein, carbs, fat & fiber.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = kcalText,
+                        onValueChange = { kcalText = it.filter(Char::isDigit) },
+                        label = { Text("Exact calories from label (kcal)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -805,15 +867,35 @@ private fun QuickAddCaloriesDialog(
                         }
                     }
                 }
+
+                TextButton(
+                    onClick = { manualExactKcalMode = !manualExactKcalMode },
+                    contentPadding = PaddingValues(0.dp)
+                ) {
+                    Text(
+                        text = if (manualExactKcalMode) "Estimate macros from grams instead" else "Have exact label kcal? Enter directly",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
             }
         },
         confirmButton = {
-            TextButton(
-                onClick = {
-                    val kcal = kcalText.toIntOrNull() ?: 0
-                    if (kcal > 0) onConfirm(name, selectedMeal, kcal)
+            if (!manualExactKcalMode) {
+                TextButton(
+                    enabled = cleanQuery.isNotEmpty() && parsedGrams > 0.0,
+                    onClick = { onConfirmEstimate(cleanQuery, selectedMeal, parsedGrams) }
+                ) {
+                    Text("Calculate & Add")
                 }
-            ) { Text("Add") }
+            } else {
+                TextButton(
+                    enabled = (kcalText.toIntOrNull() ?: 0) > 0,
+                    onClick = {
+                        val kcal = kcalText.toIntOrNull() ?: 0
+                        if (kcal > 0) onConfirmExactCalories(name, selectedMeal, kcal)
+                    }
+                ) { Text("Add") }
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

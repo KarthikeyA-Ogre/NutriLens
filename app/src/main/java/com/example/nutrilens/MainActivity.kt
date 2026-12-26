@@ -4,30 +4,32 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -126,56 +128,42 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     val syncMessage by vm.syncMessage.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
-    val startDestination = if (onboardingDone == true) Routes.HOME else Routes.ONBOARDING
+    val coroutineScope = rememberCoroutineScope()
+    val pagerState = rememberPagerState(initialPage = 0) { swipeOrder.size }
+    val startDestination = if (onboardingDone == true) Routes.MAIN_TABS else Routes.ONBOARDING
+    val activeTabRoute = if (currentRoute == Routes.MAIN_TABS) swipeOrder[pagerState.currentPage] else currentRoute
 
     var scanInitialMode by remember { mutableStateOf(ScanMode.FOOD) }
     val navigateTab: (String) -> Unit = { route ->
         if (route == Routes.SCAN) {
             scanInitialMode = ScanMode.FOOD
-            navController.navigate(Routes.SCAN)
-        } else {
-            navController.navigate(route) {
-                popUpTo(Routes.HOME) { saveState = true }
+            navController.navigate(Routes.SCAN) {
                 launchSingleTop = true
-                restoreState = true
+            }
+        } else {
+            val targetIdx = swipeOrder.indexOf(route).coerceAtLeast(0)
+            if (currentRoute != Routes.MAIN_TABS) {
+                val popped = navController.popBackStack(Routes.MAIN_TABS, inclusive = false)
+                if (!popped) {
+                    navController.navigate(Routes.MAIN_TABS) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                }
+            }
+            coroutineScope.launch {
+                if (pagerState.currentPage != targetIdx) {
+                    pagerState.animateScrollToPage(
+                        targetIdx,
+                        animationSpec = tween(220, easing = FastOutSlowInEasing)
+                    )
+                }
             }
         }
     }
 
-    var swipeDeltaX by remember { mutableFloatStateOf(0f) }
     var showSplash by remember { mutableStateOf(true) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (showBottomBar) {
-                    Modifier.pointerInput(currentRoute) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { swipeDeltaX = 0f },
-                            onDragEnd = {
-                                val idx = swipeOrder.indexOf(currentRoute)
-                                if (idx >= 0) {
-                                    when {
-                                        swipeDeltaX < -160f && idx < swipeOrder.lastIndex -> {
-                                            navigateTab(swipeOrder[idx + 1])
-                                        }
-                                        swipeDeltaX > 160f && idx > 0 -> {
-                                            navigateTab(swipeOrder[idx - 1])
-                                        }
-                                    }
-                                }
-                                swipeDeltaX = 0f
-                            },
-                            onDragCancel = { swipeDeltaX = 0f },
-                            onHorizontalDrag = { _, dragAmount ->
-                                swipeDeltaX += dragAmount
-                            }
-                        )
-                    }
-                } else Modifier
-            )
-    ) {
+    Box(modifier = Modifier.fillMaxSize()) {
         // Wrap BOTH background AND scrolling screens in chromeHazeState so the
         // floating Liquid Glass tab bar refracts real cards, charts & text underneath!
         Box(
@@ -222,8 +210,11 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     initialProfile = if (onboardingDone == true) profile else null,
                     onSave = { updated ->
                         vm.saveProfile(updated, markOnboardingDone = true)
-                        navController.navigate(Routes.HOME) {
-                            popUpTo(0) { inclusive = true }
+                        val popped = navController.popBackStack(Routes.MAIN_TABS, inclusive = false)
+                        if (!popped) {
+                            navController.navigate(Routes.MAIN_TABS) {
+                                popUpTo(0) { inclusive = true }
+                            }
                         }
                     }
                 )
@@ -246,136 +237,169 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 )
             }
 
-            composable(Routes.HOME) {
-                HomeScreen(
-                    selectedDateIso = selectedDate,
-                    onShiftDate = vm::shiftDate,
-                    profile = profile,
-                    foodLogs = todayLogs,
-                    waterMl = waterMl,
-                    exerciseBurnedKcal = exerciseMap[selectedDate] ?: 0,
-                    favoriteMeals = favoriteMeals,
-                    weather = weather,
-                    weatherCity = weatherCity,
-                    weatherError = weatherError,
-                    hazeState = hazeState,
-                    onSetWeatherCity = vm::setWeatherCity,
-                    onClearWeatherError = vm::clearWeatherError,
-                    onUpdateFoodLog = vm::updateFoodLog,
-                    onDeleteFoodLog = vm::deleteFoodLog,
-                    onToggleFavorite = vm::toggleFavoriteFromLog,
-                    onAddWater = vm::addWater,
-                    onUndoWater = vm::undoWater,
-                    onAddExercise = vm::addExerciseCalories,
-                    onResetExercise = vm::resetExerciseCalories,
-                    onRelogFavorite = { fav ->
-                        vm.relogFavorite(fav)
-                        Toast.makeText(context, "Logged ${fav.name}", Toast.LENGTH_SHORT).show()
-                    },
-                    onQuickAdd = { name, meal, kcal -> vm.quickAddCalories(name, meal, kcal) },
-                    onCopyYesterday = {
-                        vm.copyPreviousDayMeals { count ->
-                            val msg = if (count > 0) "Copied $count item${if (count == 1) "" else "s"} from yesterday"
-                            else "No meals logged yesterday"
-                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onOpenScan = {
-                        scanInitialMode = ScanMode.FOOD
-                        navController.navigate(Routes.SCAN)
-                    },
-                    onOpenManualScan = { meal ->
-                        vm.setDraftMealType(meal)
-                        scanInitialMode = ScanMode.MANUAL
-                        navController.navigate(Routes.SCAN)
+            composable(Routes.MAIN_TABS) {
+                BackHandler(enabled = pagerState.currentPage != 0) {
+                    coroutineScope.launch {
+                        pagerState.animateScrollToPage(
+                            0,
+                            animationSpec = tween(220, easing = FastOutSlowInEasing)
+                        )
                     }
-                )
-            }
+                }
 
-            composable(Routes.PROGRESS) {
-                ProgressScreen(
-                    allFoodLogs = allLogs,
-                    weightLogs = weightLogs,
-                    loggedDates = loggedDates,
-                    calorieGoal = profile.dailyCalorieGoal,
-                    weightUnit = weightUnit,
-                    hazeState = hazeState,
-                    onAddWeight = vm::addWeight,
-                    onDeleteWeight = vm::deleteWeight
-                )
-            }
-
-            composable(Routes.LOG) {
-                LogScreen(
-                    allLogs = allLogs,
-                    hazeState = hazeState,
-                    onUpdateLog = vm::updateFoodLog,
-                    onDeleteLog = vm::deleteFoodLog,
-                    onOpenManualAdd = {
-                        scanInitialMode = ScanMode.MANUAL
-                        navController.navigate(Routes.SCAN)
-                    }
-                )
-            }
-
-            composable(Routes.PROFILE) {
-                ProfileScreen(
-                    profile = profile,
-                    themeMode = themeMode,
-                    appearance = appearance,
-                    weightUnit = weightUnit,
-                    customGeminiApiKey = customGeminiApiKey,
-                    selectedGeminiModel = selectedGeminiModel,
-                    photoQuality = photoQuality,
-                    signedInEmail = currentUser?.email,
-                    isSyncingCloud = isSyncingCloud,
-                    syncMessage = syncMessage,
-                    isTestingGemini = isTestingGemini,
-                    geminiTestResult = geminiTestResult,
-                    hazeState = hazeState,
-                    onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
-                    onOpenAuth = { navController.navigate(Routes.AUTH) },
-                    onSignOut = vm::signOut,
-                    onSyncCloud = vm::syncNowToCloud,
-                    onRestoreCloud = vm::restoreFromCloud,
-                    onThemeChange = vm::setThemeMode,
-                    onGlassPresetChange = vm::setGlassPreset,
-                    onCornerRadiusChange = vm::setCornerRadiusDp,
-                    onGlassOpacityChange = vm::setGlassOpacity,
-                    onBlurRadiusChange = vm::setBlurRadiusDp,
-                    onRimWidthChange = vm::setRimWidthDp,
-                    onGradientIntensityChange = vm::setGradientIntensity,
-                    onSpringFeelChange = vm::setSpringFeel,
-                    onAnimateBgChange = vm::setAnimateBackground,
-                    onSpecularRimChange = vm::setShowSpecularRim,
-                    onSoundFeedbackChange = vm::setSoundFeedback,
-                    onHapticFeedbackChange = vm::setHapticFeedback,
-                    onResetAppearance = vm::resetAppearanceDefaults,
-                    onUnitChange = vm::setWeightUnit,
-                    onSaveCustomApiKey = vm::setCustomGeminiApiKey,
-                    onSelectGeminiModel = vm::setSelectedGeminiModel,
-                    onPhotoQualityChange = vm::setPhotoQuality,
-                    onTestGemini = vm::testGeminiConnection,
-                    onExportCsv = {
-                        val csv = vm.buildDiaryCsv()
-                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/csv"
-                            putExtra(Intent.EXTRA_SUBJECT, "NutriLens Food Diary")
-                            putExtra(Intent.EXTRA_TEXT, csv)
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 3,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    when (swipeOrder[page]) {
+                        Routes.HOME -> {
+                            HomeScreen(
+                                selectedDateIso = selectedDate,
+                                onShiftDate = vm::shiftDate,
+                                profile = profile,
+                                foodLogs = todayLogs,
+                                waterMl = waterMl,
+                                exerciseBurnedKcal = exerciseMap[selectedDate] ?: 0,
+                                favoriteMeals = favoriteMeals,
+                                weather = weather,
+                                weatherCity = weatherCity,
+                                weatherError = weatherError,
+                                hazeState = hazeState,
+                                onSetWeatherCity = vm::setWeatherCity,
+                                onClearWeatherError = vm::clearWeatherError,
+                                onUpdateFoodLog = vm::updateFoodLog,
+                                onDeleteFoodLog = vm::deleteFoodLog,
+                                onToggleFavorite = vm::toggleFavoriteFromLog,
+                                onAddWater = vm::addWater,
+                                onUndoWater = vm::undoWater,
+                                onAddExercise = vm::addExerciseCalories,
+                                onResetExercise = vm::resetExerciseCalories,
+                                onRelogFavorite = { fav ->
+                                    vm.relogFavorite(fav)
+                                    Toast.makeText(context, "Logged ${fav.name}", Toast.LENGTH_SHORT).show()
+                                },
+                                onQuickAdd = { name, meal, kcal -> vm.quickAddCalories(name, meal, kcal) },
+                                onQuickAddEstimate = { name, meal, grams ->
+                                    vm.setDraftMealType(meal)
+                                    vm.estimateManualFood(name, grams)
+                                    scanInitialMode = ScanMode.MANUAL
+                                    navController.navigate(Routes.SCAN) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onCopyYesterday = {
+                                    vm.copyPreviousDayMeals { count ->
+                                        val msg = if (count > 0) "Copied $count item${if (count == 1) "" else "s"} from yesterday"
+                                        else "No meals logged yesterday"
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                onOpenScan = {
+                                    scanInitialMode = ScanMode.FOOD
+                                    navController.navigate(Routes.SCAN) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenManualScan = { meal ->
+                                    vm.setDraftMealType(meal)
+                                    scanInitialMode = ScanMode.MANUAL
+                                    navController.navigate(Routes.SCAN) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
                         }
-                        context.startActivity(Intent.createChooser(sendIntent, "Export NutriLens Diary"))
-                    },
-                    onReplayOnboarding = {
-                        navController.navigate(Routes.ONBOARDING)
-                    },
-                    onClearAllData = {
-                        vm.clearAllData {
-                            navController.navigate(Routes.ONBOARDING) {
-                                popUpTo(0) { inclusive = true }
-                            }
+
+                        Routes.PROGRESS -> {
+                            ProgressScreen(
+                                allFoodLogs = allLogs,
+                                weightLogs = weightLogs,
+                                loggedDates = loggedDates,
+                                calorieGoal = profile.dailyCalorieGoal,
+                                weightUnit = weightUnit,
+                                hazeState = hazeState,
+                                onAddWeight = vm::addWeight,
+                                onDeleteWeight = vm::deleteWeight
+                            )
+                        }
+
+                        Routes.LOG -> {
+                            LogScreen(
+                                allLogs = allLogs,
+                                hazeState = hazeState,
+                                onUpdateLog = vm::updateFoodLog,
+                                onDeleteLog = vm::deleteFoodLog,
+                                onOpenManualAdd = {
+                                    scanInitialMode = ScanMode.MANUAL
+                                    navController.navigate(Routes.SCAN) {
+                                        launchSingleTop = true
+                                    }
+                                }
+                            )
+                        }
+
+                        else -> {
+                            ProfileScreen(
+                                profile = profile,
+                                themeMode = themeMode,
+                                appearance = appearance,
+                                weightUnit = weightUnit,
+                                customGeminiApiKey = customGeminiApiKey,
+                                selectedGeminiModel = selectedGeminiModel,
+                                photoQuality = photoQuality,
+                                signedInEmail = currentUser?.email,
+                                isSyncingCloud = isSyncingCloud,
+                                syncMessage = syncMessage,
+                                isTestingGemini = isTestingGemini,
+                                geminiTestResult = geminiTestResult,
+                                hazeState = hazeState,
+                                onEditProfile = { navController.navigate(Routes.PROFILE_SETUP) },
+                                onOpenAuth = { navController.navigate(Routes.AUTH) },
+                                onSignOut = vm::signOut,
+                                onSyncCloud = vm::syncNowToCloud,
+                                onRestoreCloud = vm::restoreFromCloud,
+                                onThemeChange = vm::setThemeMode,
+                                onGlassPresetChange = vm::setGlassPreset,
+                                onCornerRadiusChange = vm::setCornerRadiusDp,
+                                onGlassOpacityChange = vm::setGlassOpacity,
+                                onBlurRadiusChange = vm::setBlurRadiusDp,
+                                onRimWidthChange = vm::setRimWidthDp,
+                                onGradientIntensityChange = vm::setGradientIntensity,
+                                onSpringFeelChange = vm::setSpringFeel,
+                                onAnimateBgChange = vm::setAnimateBackground,
+                                onSpecularRimChange = vm::setShowSpecularRim,
+                                onSoundFeedbackChange = vm::setSoundFeedback,
+                                onHapticFeedbackChange = vm::setHapticFeedback,
+                                onResetAppearance = vm::resetAppearanceDefaults,
+                                onUnitChange = vm::setWeightUnit,
+                                onSaveCustomApiKey = vm::setCustomGeminiApiKey,
+                                onSelectGeminiModel = vm::setSelectedGeminiModel,
+                                onPhotoQualityChange = vm::setPhotoQuality,
+                                onTestGemini = vm::testGeminiConnection,
+                                onExportCsv = {
+                                    val csv = vm.buildDiaryCsv()
+                                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/csv"
+                                        putExtra(Intent.EXTRA_SUBJECT, "NutriLens Food Diary")
+                                        putExtra(Intent.EXTRA_TEXT, csv)
+                                    }
+                                    context.startActivity(Intent.createChooser(sendIntent, "Export NutriLens Diary"))
+                                },
+                                onReplayOnboarding = {
+                                    navController.navigate(Routes.ONBOARDING)
+                                },
+                                onClearAllData = {
+                                    vm.clearAllData {
+                                        navController.navigate(Routes.ONBOARDING) {
+                                            popUpTo(0) { inclusive = true }
+                                        }
+                                    }
+                                }
+                            )
                         }
                     }
-                )
+                }
             }
 
             composable(
@@ -402,9 +426,8 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                         navController.popBackStack()
                     },
                     onOpenApiSettings = {
-                        navController.navigate(Routes.PROFILE) {
-                            launchSingleTop = true
-                        }
+                        vm.dismissScanSheet()
+                        navigateTab(Routes.PROFILE)
                     },
                     onAnalyzeImageFile = vm::analyzeImageFile,
                     onAnalyzeImageUri = vm::analyzeImageUri,
@@ -419,8 +442,14 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     onReanalyze = vm::reanalyzeWithContext,
                     onConfirmLog = {
                         vm.confirmDraftLog {
-                            navController.navigate(Routes.HOME) {
-                                popUpTo(Routes.HOME) { inclusive = true }
+                            val popped = navController.popBackStack(Routes.MAIN_TABS, inclusive = false)
+                            if (!popped) {
+                                navController.navigate(Routes.MAIN_TABS) {
+                                    popUpTo(0) { inclusive = true }
+                                }
+                            }
+                            coroutineScope.launch {
+                                pagerState.scrollToPage(0)
                             }
                         }
                     },
@@ -434,7 +463,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
 
         if (showBottomBar) {
             FloatingGlassBottomBar(
-                currentRoute = currentRoute,
+                currentRoute = activeTabRoute,
                 onNavigate = navigateTab,
                 hazeState = chromeHazeState,
                 modifier = Modifier.align(Alignment.BottomCenter)

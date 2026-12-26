@@ -247,7 +247,7 @@ fun FloatingGlassBottomBar(
                         Color(0xFF09090B).copy(alpha = if (isScrubbing) 0.18f else 0.10f)
                     }
 
-                    if (hazeState != null) {
+                    if (hazeState != null && isScrubbing) {
                         Box(
                             modifier = lensModifier
                                 .hazeGlass(

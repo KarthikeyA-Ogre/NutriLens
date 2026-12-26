@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
 import kotlin.math.cos
@@ -67,18 +68,21 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
             .fillMaxSize()
             .background(if (colors.isDark) Color(0xFF000000) else Color(0xFFEAECEF))
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { }
+        ) {
             val w = size.width
             val h = size.height
             val intensity = appearance.gradientIntensity.coerceIn(0f, 1f)
 
-            // Crisp luminous pools + dark voids so Liquid Glass edges visibly bend & shimmer
+            // Three GPU-light luminous pools crafted for optical glass refraction without overdraw
             val c1 = Offset(w * (0.18f + 0.14f * cos(t1)), h * (0.14f + 0.08f * sin(t1)))
-            val c2 = Offset(w * (0.85f + 0.12f * sin(t2)), h * (0.38f + 0.14f * cos(t2)))
-            val c3 = Offset(w * (0.28f + 0.18f * cos(t3 + 1.1f)), h * (0.76f + 0.09f * sin(t3 + 0.5f)))
-            val c4 = Offset(w * (0.78f + 0.10f * sin(t1 + 2.1f)), h * (0.88f + 0.07f * cos(t2 + 1.2f)))
+            val c2 = Offset(w * (0.85f + 0.12f * sin(t2)), h * (0.42f + 0.14f * cos(t2)))
+            val c3 = Offset(w * (0.28f + 0.18f * cos(t3 + 1.1f)), h * (0.78f + 0.09f * sin(t3 + 0.5f)))
 
-            val bright = if (colors.isDark) Color.White else Color.White
+            val bright = Color.White
             val mid = if (colors.isDark) Color(0xFF71717A) else Color(0xFF18181B)
 
             drawCircle(
@@ -110,27 +114,15 @@ fun AnimatedMeshBackground(modifier: Modifier = Modifier) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0.0f to bright.copy(alpha = (if (colors.isDark) 0.32f else 0.90f) * intensity),
-                        0.50f to bright.copy(alpha = (if (colors.isDark) 0.08f else 0.35f) * intensity),
+                        0.0f to bright.copy(alpha = (if (colors.isDark) 0.34f else 0.90f) * intensity),
+                        0.52f to bright.copy(alpha = (if (colors.isDark) 0.09f else 0.35f) * intensity),
                         1.0f to Color.Transparent
                     ),
                     center = c3,
-                    radius = w * 0.58f
+                    radius = w * 0.62f
                 ),
-                radius = w * 0.58f,
+                radius = w * 0.62f,
                 center = c3
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.0f to mid.copy(alpha = (if (colors.isDark) 0.38f else 0.24f) * intensity),
-                        0.60f to Color.Transparent
-                    ),
-                    center = c4,
-                    radius = w * 0.55f
-                ),
-                radius = w * 0.55f,
-                center = c4
             )
         }
     }

@@ -881,7 +881,12 @@ private fun CameraPreviewPane(
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val previewView = remember { PreviewView(context) }
+    val previewView = remember {
+        PreviewView(context).apply {
+            // TextureView avoids SurfaceView hole-punch rectangular artifacts during transitions
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+        }
+    }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     val scanner = remember { BarcodeScanning.getClient() }
     val busy = remember { AtomicBoolean(false) }

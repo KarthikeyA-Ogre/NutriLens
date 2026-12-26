@@ -2,6 +2,7 @@ package com.example.nutrilens.ui.screens.profile
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,8 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -113,6 +116,7 @@ fun ProfileScreen(
 ) {
     val colors = LocalNutriColors.current
     var showClearDialog by remember { mutableStateOf(false) }
+    var showAdvancedAppearance by remember { mutableStateOf(false) }
     var apiKeyDraft by remember(customGeminiApiKey) { mutableStateOf(customGeminiApiKey) }
     var modelDraft by remember(selectedGeminiModel) { mutableStateOf(selectedGeminiModel) }
 
@@ -273,10 +277,10 @@ fun ProfileScreen(
             }
         }
 
-        // Appearance Customization Studio
+        // Appearance (simple essentials + expandable fine-tuning)
         item {
             GlassCard(hazeState = hazeState, modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Appearance", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
 
                     Text("Theme", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
@@ -291,7 +295,7 @@ fun ProfileScreen(
                         }
                     }
 
-                    Text("Glass Style", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                    Text("Style", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         GlassPreset.entries.forEach { preset ->
                             SegmentPill(
@@ -303,192 +307,204 @@ fun ProfileScreen(
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Glass Opacity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                            Text("${(appearance.glassOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = appearance.glassOpacity,
-                            onValueChange = onGlassOpacityChange,
-                            valueRange = 0.06f..0.60f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Sound", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Switch(
+                                checked = appearance.soundFeedback,
+                                onCheckedChange = onSoundFeedbackChange,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                )
                             )
-                        )
-                    }
-
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Card Corner Roundness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                            Text("${appearance.cornerRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                         }
-                        Slider(
-                            value = appearance.cornerRadiusDp,
-                            onValueChange = onCornerRadiusChange,
-                            valueRange = 14f..38f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Haptics", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Switch(
+                                checked = appearance.hapticFeedback,
+                                onCheckedChange = onHapticFeedbackChange,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                    checkedTrackColor = MaterialTheme.colorScheme.primary
+                                )
                             )
-                        )
+                        }
                     }
 
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showAdvancedAppearance = !showAdvancedAppearance }
+                            .padding(vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Specular Glass Rim", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                            Text("Bright diagonal edge highlight", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                        }
-                        Switch(
-                            checked = appearance.showSpecularRim,
-                            onCheckedChange = onSpecularRimChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary
-                            )
+                        Text(
+                            text = "Advanced options",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = colors.textSecondary
+                        )
+                        Icon(
+                            imageVector = if (showAdvancedAppearance) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (showAdvancedAppearance) "Hide options" else "Show options",
+                            tint = colors.textSecondary
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Animated Liquid Backdrop", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                            Text("Slowly drifting monochrome orbs", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                        }
-                        Switch(
-                            checked = appearance.animateBackground,
-                            onCheckedChange = onAnimateBgChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
+                    AnimatedVisibility(visible = showAdvancedAppearance) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Glass Opacity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                    Text("${(appearance.glassOpacity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                Slider(
+                                    value = appearance.glassOpacity,
+                                    onValueChange = onGlassOpacityChange,
+                                    valueRange = 0.06f..0.60f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                                    )
+                                )
+                            }
 
-                    // Backdrop Blur Radius slider (powers Haze Blur engine)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Backdrop Blur Radius", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                            Text("${appearance.blurRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = appearance.blurRadiusDp,
-                            onValueChange = onBlurRadiusChange,
-                            valueRange = 4f..48f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
-                            )
-                        )
-                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Backdrop Blur", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                    Text("${appearance.blurRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                Slider(
+                                    value = appearance.blurRadiusDp,
+                                    onValueChange = onBlurRadiusChange,
+                                    valueRange = 4f..48f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                                    )
+                                )
+                            }
 
-                    // Rim Border Width slider
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Glass Rim Thickness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                            Text(String.format(java.util.Locale.US, "%.1f dp", appearance.rimWidthDp), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = appearance.rimWidthDp,
-                            onValueChange = onRimWidthChange,
-                            valueRange = 0f..2.5f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
-                            )
-                        )
-                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Corner Roundness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                    Text("${appearance.cornerRadiusDp.roundToInt()} dp", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                Slider(
+                                    value = appearance.cornerRadiusDp,
+                                    onValueChange = onCornerRadiusChange,
+                                    valueRange = 14f..38f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                                    )
+                                )
+                            }
 
-                    // Backdrop Gradient Intensity slider
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("Backdrop Gradient Intensity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                            Text("${(appearance.gradientIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
-                        }
-                        Slider(
-                            value = appearance.gradientIntensity,
-                            onValueChange = onGradientIntensityChange,
-                            valueRange = 0f..1f,
-                            colors = SliderDefaults.colors(
-                                thumbColor = MaterialTheme.colorScheme.primary,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
-                            )
-                        )
-                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Rim Thickness", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                    Text(String.format(java.util.Locale.US, "%.1f dp", appearance.rimWidthDp), style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                Slider(
+                                    value = appearance.rimWidthDp,
+                                    onValueChange = onRimWidthChange,
+                                    valueRange = 0f..2.5f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                                    )
+                                )
+                            }
 
-                    // Spring Animation Feel selector
-                    Text("Spring Animation Feel", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SpringFeel.entries.forEach { feel ->
-                            SegmentPill(
-                                label = feel.label,
-                                selected = appearance.springFeel == feel,
-                                onClick = { onSpringFeelChange(feel) },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("Gradient Intensity", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                                    Text("${(appearance.gradientIntensity * 100).roundToInt()}%", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
+                                }
+                                Slider(
+                                    value = appearance.gradientIntensity,
+                                    onValueChange = onGradientIntensityChange,
+                                    valueRange = 0f..1f,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        inactiveTrackColor = colors.textTertiary.copy(alpha = 0.25f)
+                                    )
+                                )
+                            }
 
-                    // Sound & Haptic feedback toggles
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Sound Feedback", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                            Text("Soft click when scrubbing tabs", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                        }
-                        Switch(
-                            checked = appearance.soundFeedback,
-                            onCheckedChange = onSoundFeedbackChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
+                            Text("Motion Feel", style = MaterialTheme.typography.labelMedium, color = colors.textSecondary)
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SpringFeel.entries.forEach { feel ->
+                                    SegmentPill(
+                                        label = feel.label,
+                                        selected = appearance.springFeel == feel,
+                                        onClick = { onSpringFeelChange(feel) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Haptic Feedback", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
-                            Text("Subtle vibration on tab changes", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
-                        }
-                        Switch(
-                            checked = appearance.hapticFeedback,
-                            onCheckedChange = onHapticFeedbackChange,
-                            colors = SwitchDefaults.colors(
-                                checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
-                                checkedTrackColor = MaterialTheme.colorScheme.primary
-                            )
-                        )
-                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Specular Glass Rim", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                                Switch(
+                                    checked = appearance.showSpecularRim,
+                                    onCheckedChange = onSpecularRimChange,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                    )
+                                )
+                            }
 
-                    // Quick 1-tap Reset to Default
-                    GlassButton(
-                        onClick = onResetAppearance,
-                        hazeState = hazeState,
-                        contentPadding = PaddingValues(vertical = 10.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Reset Defaults", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Animated Backdrop", style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                                Switch(
+                                    checked = appearance.animateBackground,
+                                    onCheckedChange = onAnimateBgChange,
+                                    colors = SwitchDefaults.colors(
+                                        checkedThumbColor = if (colors.isDark) Color(0xFF09090B) else Color.White,
+                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                    )
+                                )
+                            }
+
+                            GlassButton(
+                                onClick = onResetAppearance,
+                                hazeState = hazeState,
+                                contentPadding = PaddingValues(vertical = 10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Reset Defaults", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                            }
+                        }
                     }
                 }
             }

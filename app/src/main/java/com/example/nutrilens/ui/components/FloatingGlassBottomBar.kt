@@ -118,6 +118,11 @@ fun FloatingGlassBottomBar(
             .padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.BottomCenter
     ) {
+        val barTint = if (colors.isDark) {
+            Color(0xFF09090B).copy(alpha = 0.56f)
+        } else {
+            Color.White.copy(alpha = 0.78f)
+        }
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
@@ -129,6 +134,7 @@ fun FloatingGlassBottomBar(
             hazeState = hazeState,
             cornerRadius = 33.dp,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
+            tintColor = barTint,
             elevation = 20.dp,
             useClearOptics = true
         ) {
@@ -209,12 +215,15 @@ fun FloatingGlassBottomBar(
                 )
 
                 // Continuous optical magnifying bubble sliding under the user's thumb
-                val lensStyle = remember(colors.isDark) {
+                val lensStyle = remember(colors.isDark, isScrubbing) {
                     GlassStyle.clear.then {
                         shape(CircleShape)
                         tint(
-                            if (colors.isDark) Color.White.copy(alpha = 0.22f)
-                            else Color.White.copy(alpha = 0.45f)
+                            if (colors.isDark) {
+                                Color.White.copy(alpha = if (isScrubbing) 0.26f else 0.18f)
+                            } else {
+                                Color(0xFF09090B).copy(alpha = if (isScrubbing) 0.12f else 0.08f)
+                            }
                         )
                     }
                 }
@@ -229,18 +238,30 @@ fun FloatingGlassBottomBar(
                         }
                         .padding(horizontal = 2.dp, vertical = 2.dp)
 
+                    val pillBorderColor = if (colors.isDark) {
+                        Color.White.copy(alpha = if (isScrubbing) 0.36f else 0.22f)
+                    } else {
+                        Color(0xFF09090B).copy(alpha = if (isScrubbing) 0.18f else 0.10f)
+                    }
+
                     if (hazeState != null) {
                         Box(
-                            modifier = lensModifier.hazeGlass(
-                                input = HazeInput.Sources(hazeState),
-                                style = lensStyle
-                            )
+                            modifier = lensModifier
+                                .hazeGlass(
+                                    input = HazeInput.Sources(hazeState),
+                                    style = lensStyle
+                                )
+                                .border(0.75.dp, pillBorderColor, CircleShape)
                         )
                     } else {
                         Box(
                             modifier = lensModifier
                                 .clip(CircleShape)
-                                .background(colors.textPrimary.copy(alpha = if (isScrubbing) 0.22f else 0.12f))
+                                .background(
+                                    if (colors.isDark) Color.White.copy(alpha = if (isScrubbing) 0.24f else 0.16f)
+                                    else Color(0xFF09090B).copy(alpha = if (isScrubbing) 0.12f else 0.08f)
+                                )
+                                .border(0.75.dp, pillBorderColor, CircleShape)
                         )
                     }
                 }
@@ -361,7 +382,11 @@ private fun NavBarItem(
     val colors = LocalNutriColors.current
     val appearance = LocalAppearanceConfig.current
     val tint by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else colors.textTertiary,
+        targetValue = if (selected) {
+            colors.textPrimary
+        } else {
+            colors.textPrimary.copy(alpha = if (colors.isDark) 0.78f else 0.72f)
+        },
         label = "nav_tint"
     )
     val animatedScale by animateFloatAsState(
@@ -405,7 +430,7 @@ private fun NavBarItem(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             color = tint,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             maxLines = 1
         )
     }

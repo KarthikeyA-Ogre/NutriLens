@@ -181,6 +181,9 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                     hazeState = hazeState,
                     onFinished = {
                         navController.navigate(Routes.PROFILE_SETUP)
+                    },
+                    onSignInClick = {
+                        navController.navigate(Routes.AUTH)
                     }
                 )
             }

@@ -79,7 +79,8 @@ private data class OnboardingSlide(
 @Composable
 fun OnboardingScreen(
     hazeState: HazeState?,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    onSignInClick: () -> Unit = {}
 ) {
     val colors = LocalNutriColors.current
     val scope = rememberCoroutineScope()
@@ -98,8 +99,8 @@ fun OnboardingScreen(
                 accent = Color(0xFFD4D4D8)
             ),
             OnboardingSlide(
-                title = "Liquid Glass & Sync",
-                subtitle = "Hold & drag the bottom pill to scrub tabs. Customize blur, glass & springs in Appearance Studio, and back up via Firebase.",
+                title = "Liquid Glass & Cloud Sync",
+                subtitle = "Hold & drag the bottom pill to scrub tabs. Sign in with your email to back up & restore your profile and logs on any device.",
                 icon = Icons.Rounded.AutoAwesome,
                 accent = Color(0xFFE4E4E7)
             ),
@@ -244,6 +245,15 @@ fun OnboardingScreen(
                 modifier = Modifier.size(18.dp)
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Already have an account? Sign in to sync",
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.textSecondary,
+            modifier = Modifier
+                .clickable(onClick = onSignInClick)
+                .padding(vertical = 6.dp, horizontal = 12.dp)
+        )
     }
 }
 

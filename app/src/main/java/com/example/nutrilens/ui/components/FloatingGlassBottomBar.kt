@@ -1,7 +1,6 @@
 package com.example.nutrilens.ui.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -35,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,7 +58,11 @@ import com.example.nutrilens.R
 import com.example.nutrilens.ui.navigation.Routes
 import com.example.nutrilens.ui.theme.LocalAppearanceConfig
 import com.example.nutrilens.ui.theme.LocalNutriColors
+import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.GlassStyle
+import dev.chrisbanes.haze.glass.hazeGlass
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val barTabs = listOf(
@@ -69,6 +73,12 @@ private val barTabs = listOf(
     Routes.PROFILE
 )
 
+/**
+ * iPhone-style Liquid Glass floating bottom bar with continuous magnifying lens scrub.
+ * Hold & drag horizontally across the capsule to slide a real magnifying optical glass bubble
+ * across Home -> Progress -> Scan -> Log -> Profile with per-icon proximity magnification
+ * and tactile haptic ticks.
+ */
 @Composable
 fun FloatingGlassBottomBar(
     currentRoute: String?,
@@ -82,9 +92,21 @@ fun FloatingGlassBottomBar(
     val density = LocalDensity.current
 
     val activeIndex = barTabs.indexOf(currentRoute).takeIf { it >= 0 } ?: 0
-    var isDragging by remember { mutableStateOf(false) }
+    var isScrubbing by remember { mutableStateOf(false) }
     var dragIndex by remember { mutableIntStateOf(activeIndex) }
-    val displayIndex = if (isDragging) dragIndex else activeIndex
+    // Normalized thumb position across 0f..1f of the bar width
+    var thumbFraction by remember { mutableFloatStateOf((activeIndex + 0.5f) / barTabs.size) }
+
+    val displayIndex = if (isScrubbing) dragIndex else activeIndex
+
+    val barScale by animateFloatAsState(
+        targetValue = if (isScrubbing) 1.035f else 1f,
+        animationSpec = spring(
+            dampingRatio = appearance.springFeel.damping,
+            stiffness = appearance.springFeel.stiffness
+        ),
+        label = "bar_scrub_scale"
+    )
 
     Box(
         modifier = modifier
@@ -96,7 +118,11 @@ fun FloatingGlassBottomBar(
         GlassCard(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
+                .height(66.dp)
+                .graphicsLayer {
+                    scaleX = barScale
+                    scaleY = barScale
+                },
             hazeState = hazeState,
             cornerRadius = 33.dp,
             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
@@ -107,24 +133,27 @@ fun FloatingGlassBottomBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(currentRoute) {
-                        val slotWidthPx = size.width / barTabs.size.toFloat()
+                        val widthPx = size.width.toFloat().coerceAtLeast(1f)
+                        val slotWidthPx = widthPx / barTabs.size.toFloat()
                         detectHorizontalDragGestures(
                             onDragStart = { offset ->
-                                isDragging = true
+                                isScrubbing = true
+                                thumbFraction = (offset.x / widthPx).coerceIn(0f, 1f)
                                 val idx = (offset.x / slotWidthPx).toInt().coerceIn(0, barTabs.lastIndex)
                                 dragIndex = idx
-                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             },
                             onDragEnd = {
                                 val targetRoute = barTabs[dragIndex]
-                                isDragging = false
+                                isScrubbing = false
                                 if (targetRoute != currentRoute) {
                                     onNavigate(targetRoute)
                                 }
                             },
-                            onDragCancel = { isDragging = false },
+                            onDragCancel = { isScrubbing = false },
                             onHorizontalDrag = { change, _ ->
                                 change.consume()
+                                thumbFraction = (change.position.x / widthPx).coerceIn(0f, 1f)
                                 val idx = (change.position.x / slotWidthPx).toInt().coerceIn(0, barTabs.lastIndex)
                                 if (idx != dragIndex) {
                                     dragIndex = idx
@@ -134,42 +163,79 @@ fun FloatingGlassBottomBar(
                         )
                     }
             ) {
+                val totalWidthPx = with(density) { maxWidth.toPx() }
                 val slotWidth = maxWidth / barTabs.size
-                val slotWidthPx = with(density) { slotWidth.toPx() }
-                val indicatorX by animateFloatAsState(
-                    targetValue = displayIndex * slotWidthPx,
+                val slotWidthPx = totalWidthPx / barTabs.size
+
+                // Smooth lens pill X follows exact finger while scrubbing, snaps to active tab at rest
+                val targetPillX = if (isScrubbing) {
+                    (thumbFraction * totalWidthPx - slotWidthPx / 2f)
+                        .coerceIn(0f, (totalWidthPx - slotWidthPx).coerceAtLeast(0f))
+                } else {
+                    displayIndex * slotWidthPx
+                }
+
+                val pillX by animateFloatAsState(
+                    targetValue = targetPillX,
+                    animationSpec = spring(
+                        dampingRatio = appearance.springFeel.damping,
+                        stiffness = if (isScrubbing) 1400f else appearance.springFeel.stiffness
+                    ),
+                    label = "magnifying_pill_x"
+                )
+                val pillScale by animateFloatAsState(
+                    targetValue = if (isScrubbing) 1.24f else 1.0f,
                     animationSpec = spring(
                         dampingRatio = appearance.springFeel.damping,
                         stiffness = appearance.springFeel.stiffness
                     ),
-                    label = "liquid_pill_x"
+                    label = "magnifying_pill_scale"
                 )
 
-                // Sliding iPhone Liquid Glass active pill under thumb (for non-center tabs)
-                if (displayIndex != 2 || isDragging) {
-                    Box(
-                        modifier = Modifier
-                            .offset { IntOffset(indicatorX.roundToInt(), 0) }
-                            .width(slotWidth)
-                            .fillMaxHeight()
-                            .padding(horizontal = 2.dp, vertical = 2.dp)
-                            .clip(CircleShape)
-                            .background(
-                                colors.textPrimary.copy(
-                                    alpha = when {
-                                        isDragging && colors.isDark -> 0.24f
-                                        isDragging -> 0.14f
-                                        colors.isDark -> 0.14f
-                                        else -> 0.08f
-                                    }
-                                )
+                // Continuous optical magnifying bubble sliding under the user's thumb
+                val lensStyle = remember(colors.isDark) {
+                    GlassStyle.clear.then {
+                        shape(CircleShape)
+                        tint(
+                            if (colors.isDark) Color.White.copy(alpha = 0.22f)
+                            else Color.White.copy(alpha = 0.45f)
+                        )
+                    }
+                }
+                if (displayIndex != 2 || isScrubbing) {
+                    val lensModifier = Modifier
+                        .offset { IntOffset(pillX.roundToInt(), 0) }
+                        .width(slotWidth)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = pillScale
+                            scaleY = pillScale
+                        }
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
+
+                    if (hazeState != null) {
+                        Box(
+                            modifier = lensModifier.hazeGlass(
+                                input = HazeInput.Sources(hazeState),
+                                style = lensStyle
                             )
-                            .border(
-                                width = 0.75.dp,
-                                color = colors.textPrimary.copy(alpha = if (isDragging) 0.35f else 0.16f),
-                                shape = CircleShape
-                            )
-                    )
+                        )
+                    } else {
+                        Box(
+                            modifier = lensModifier
+                                .clip(CircleShape)
+                                .background(colors.textPrimary.copy(alpha = if (isScrubbing) 0.22f else 0.12f))
+                        )
+                    }
+                }
+
+                // Helper computing proximity-based magnification for each icon (Apple Dock wave!)
+                fun proximityScale(index: Int): Float {
+                    if (!isScrubbing) return if (displayIndex == index) 1.06f else 1f
+                    val centerFrac = (index + 0.5f) / barTabs.size
+                    val dist = abs(thumbFraction - centerFrac)
+                    val influence = (1f - dist * barTabs.size * 0.85f).coerceIn(0f, 1f)
+                    return 1.0f + influence * 0.36f
                 }
 
                 Row(
@@ -181,6 +247,8 @@ fun FloatingGlassBottomBar(
                         label = "Home",
                         icon = Icons.Rounded.Home,
                         selected = displayIndex == 0,
+                        magnify = proximityScale(0),
+                        isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(Routes.HOME) }
                     )
@@ -188,6 +256,8 @@ fun FloatingGlassBottomBar(
                         label = "Progress",
                         icon = Icons.Rounded.Insights,
                         selected = displayIndex == 1,
+                        magnify = proximityScale(1),
+                        isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(Routes.PROGRESS) }
                     )
@@ -196,6 +266,8 @@ fun FloatingGlassBottomBar(
                         label = "Log",
                         icon = Icons.Rounded.Book,
                         selected = displayIndex == 3,
+                        magnify = proximityScale(3),
+                        isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(Routes.LOG) }
                     )
@@ -203,6 +275,8 @@ fun FloatingGlassBottomBar(
                         label = "Profile",
                         icon = Icons.Rounded.Person,
                         selected = displayIndex == 4,
+                        magnify = proximityScale(4),
+                        isScrubbing = isScrubbing,
                         modifier = Modifier.weight(1f),
                         onClick = { onNavigate(Routes.PROFILE) }
                     )
@@ -210,11 +284,19 @@ fun FloatingGlassBottomBar(
             }
         }
 
-        // Elevated monochrome lens shutter Scan button (grows slightly when scrubbed over!)
+        // Elevated center Scan button (magnifies dynamically as lens slides across it!)
+        val scanTargetScale = if (isScrubbing) {
+            val dist = abs(thumbFraction - 0.5f)
+            val influence = (1f - dist * barTabs.size * 0.85f).coerceIn(0f, 1f)
+            1.0f + influence * 0.28f
+        } else 1f
         val scanScale by animateFloatAsState(
-            targetValue = if (isDragging && dragIndex == 2) 1.14f else 1f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-            label = "scan_scrub_scale"
+            targetValue = scanTargetScale,
+            animationSpec = spring(
+                dampingRatio = appearance.springFeel.damping,
+                stiffness = if (isScrubbing) 1200f else appearance.springFeel.stiffness
+            ),
+            label = "scan_magnify_scale"
         )
         Box(
             modifier = Modifier
@@ -223,6 +305,7 @@ fun FloatingGlassBottomBar(
                 .graphicsLayer {
                     scaleX = scanScale
                     scaleY = scanScale
+                    translationY = if (isScrubbing && dragIndex == 2) -10f else 0f
                 }
                 .shadow(20.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(CircleShape)
@@ -254,26 +337,38 @@ private fun NavBarItem(
     label: String,
     icon: ImageVector,
     selected: Boolean,
+    magnify: Float,
+    isScrubbing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = LocalNutriColors.current
+    val appearance = LocalAppearanceConfig.current
     val tint by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primary else colors.textTertiary,
         label = "nav_tint"
     )
-    val scale by animateFloatAsState(
-        targetValue = if (selected) 1.07f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = "nav_scale"
+    val animatedScale by animateFloatAsState(
+        targetValue = magnify,
+        animationSpec = spring(
+            dampingRatio = appearance.springFeel.damping,
+            stiffness = if (isScrubbing) 1200f else appearance.springFeel.stiffness
+        ),
+        label = "nav_magnify"
+    )
+    val liftY by animateFloatAsState(
+        targetValue = if (isScrubbing) -(magnify - 1f) * 26f else 0f,
+        animationSpec = spring(stiffness = 1200f),
+        label = "nav_lift_y"
     )
 
     Column(
         modifier = modifier
             .fillMaxHeight()
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = animatedScale
+                scaleY = animatedScale
+                translationY = liftY
             }
             .clip(CircleShape)
             .clickable(

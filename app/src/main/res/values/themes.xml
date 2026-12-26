@@ -3,7 +3,7 @@
     <style name="Theme.NutriLens" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="Theme.NutriLens.Starting" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FF0D1117</item>
+        <item name="windowSplashScreenBackground">#FF09090B</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_nutrilens_mark</item>
         <item name="postSplashScreenTheme">@style/Theme.NutriLens</item>
     </style>

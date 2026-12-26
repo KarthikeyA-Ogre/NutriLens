@@ -27,8 +27,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Insights
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -85,21 +87,27 @@ fun OnboardingScreen(
         listOf(
             OnboardingSlide(
                 title = "Snap Any Meal",
-                subtitle = "Point your camera at Indian or international dishes. NutriLens breaks down every item on the plate.",
+                subtitle = "Point at Indian or international dishes, tap once, and relax — the photo freezes instantly while AI breaks down every item.",
                 icon = Icons.Rounded.CameraAlt,
-                accent = NutriEmerald
+                accent = Color.White
             ),
             OnboardingSlide(
-                title = "Tune Portions Live",
-                subtitle = "Edit grams or slide from 0.5x to 3x. Calories and macros recalculate instantly with zero guesswork.",
+                title = "Tune & Track Offline",
+                subtitle = "Slide portions from 0.5x to 3x live. Manual food search, Quick Add, water, exercise net kcal, and charts all work offline.",
                 icon = Icons.Rounded.Tune,
-                accent = NutriTeal
+                accent = Color(0xFFD4D4D8)
             ),
             OnboardingSlide(
-                title = "Track Real Progress",
-                subtitle = "Daily calorie ring, macro targets, water intake, weight trends, and barcode scanning in one glass UI.",
-                icon = Icons.Rounded.Insights,
-                accent = NutriEmerald
+                title = "Liquid Glass & Sync",
+                subtitle = "Hold & drag the bottom pill to scrub tabs. Customize blur, glass & springs in Appearance Studio, and back up via Firebase.",
+                icon = Icons.Rounded.AutoAwesome,
+                accent = Color(0xFFE4E4E7)
+            ),
+            OnboardingSlide(
+                title = "Use Your Own API Key",
+                subtitle = "1. Visit aistudio.google.com/apikey\n2. Sign in & tap Create API key\n3. Copy your free key\n4. Paste it in Profile → Gemini AI Connection",
+                icon = Icons.Rounded.Key,
+                accent = Color.White
             )
         )
     }
@@ -158,14 +166,14 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .size(84.dp)
                             .clip(CircleShape)
-                            .background(slide.accent.copy(alpha = 0.18f))
-                            .border(1.dp, slide.accent.copy(alpha = 0.45f), CircleShape),
+                            .background(colors.textPrimary.copy(alpha = 0.14f))
+                            .border(1.dp, colors.textPrimary.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = slide.icon,
                             contentDescription = null,
-                            tint = slide.accent,
+                            tint = colors.textPrimary,
                             modifier = Modifier.size(40.dp)
                         )
                     }
@@ -219,19 +227,20 @@ fun OnboardingScreen(
                 }
             },
             hazeState = hazeState,
-            tintColor = NutriEmerald.copy(alpha = if (colors.isDark) 0.45f else 0.85f),
+            tintColor = if (colors.isDark) Color.White else Color(0xFF09090B),
             modifier = Modifier.fillMaxWidth()
         ) {
+            val onBtn = if (colors.isDark) Color(0xFF09090B) else Color.White
             Text(
                 text = if (pagerState.currentPage < slides.lastIndex) "Continue" else "Set Up My Goal",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (colors.isDark) Color.White else Color.White
+                color = onBtn
             )
             Spacer(modifier = Modifier.size(8.dp))
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                 contentDescription = null,
-                tint = Color.White,
+                tint = onBtn,
                 modifier = Modifier.size(18.dp)
             )
         }

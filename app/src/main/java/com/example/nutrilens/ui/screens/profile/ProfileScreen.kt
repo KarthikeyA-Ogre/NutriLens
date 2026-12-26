@@ -1,8 +1,11 @@
 package com.example.nutrilens.ui.screens.profile
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -463,6 +466,41 @@ fun ProfileScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.textSecondary
                     )
+                    // Compact in-app instructions for adding a personal Gemini API key
+                    val context = LocalContext.current
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(colors.textPrimary.copy(alpha = if (colors.isDark) 0.08f else 0.05f))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "How to get your free key:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "1. Open Google AI Studio below\n2. Sign in & tap \"Create API key\"\n3. Copy the key & paste it here\n4. Tap \"Save Key\", then \"Test\"",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textSecondary
+                        )
+                        Text(
+                            text = "Open aistudio.google.com/apikey ↗",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/apikey"))
+                                    )
+                                }
+                                .padding(top = 4.dp)
+                        )
+                    }
                     OutlinedTextField(
                         value = apiKeyDraft,
                         onValueChange = { apiKeyDraft = it },

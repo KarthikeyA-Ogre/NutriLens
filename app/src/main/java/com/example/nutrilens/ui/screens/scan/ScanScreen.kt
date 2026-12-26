@@ -388,25 +388,9 @@ fun ScanScreen(
             }
         }
 
-        // Analyzing pill
+        // Apple-style monochrome Liquid Glass analyzing overlay with cycling status messages
         if (isAnalyzing) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.72f))
-                    .border(1.dp, NutriEmerald.copy(alpha = 0.6f), CircleShape)
-                    .padding(horizontal = 22.dp, vertical = 12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator(color = NutriEmerald, modifier = Modifier.size(20.dp), strokeWidth = 2.5.dp)
-                    Text(
-                        text = if (mode == ScanMode.BARCODE) "Looking up barcode…" else "Photo captured — you can relax now…",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
+            AnalyzingLiquidOverlay(isBarcode = mode == ScanMode.BARCODE)
         }
 
         // Error card overlay
@@ -476,6 +460,123 @@ fun ScanScreen(
             onConfirmLog = onConfirmLog,
             onDismiss = onDismissSheet
         )
+    }
+}
+
+@Composable
+private fun AnalyzingLiquidOverlay(isBarcode: Boolean) {
+    val stages = remember(isBarcode) {
+        if (isBarcode) {
+            listOf("Scanning barcode…", "Looking up product…")
+        } else {
+            listOf(
+                "Photo captured — you can relax",
+                "Detecting items on plate…",
+                "Estimating portion weights…",
+                "Calculating calories & macros…"
+            )
+        }
+    }
+    var stageIndex by remember(isBarcode) { mutableStateOf(0) }
+    LaunchedEffect(isBarcode) {
+        while (true) {
+            kotlinx.coroutines.delay(1900)
+            stageIndex = (stageIndex + 1) % stages.size
+        }
+    }
+
+    val transition = rememberInfiniteTransition(label = "analyzing_pulse")
+    val pulse by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pulse_ring"
+    )
+    val sweepY by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "sweep_y"
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Subtle sweeping luminous light beam across the frozen photo
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val y = size.height * (0.18f + 0.64f * sweepY)
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.0f to Color.Transparent,
+                        0.45f to Color.White.copy(alpha = 0.08f),
+                        0.50f to Color.White.copy(alpha = 0.24f),
+                        0.55f to Color.White.copy(alpha = 0.08f),
+                        1.0f to Color.Transparent
+                    ),
+                    startY = y - 80f,
+                    endY = y + 80f
+                )
+            )
+        }
+
+        // Centered monochrome Liquid Glass capsule with pulsing concentric ring
+        Box(
+            modifier = Modifier
+                .align(Alignment.Center)
+                .clip(RoundedCornerShape(32.dp))
+                .background(Color.Black.copy(alpha = 0.62f))
+                .border(
+                    width = 1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.65f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.White.copy(alpha = 0.40f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(32.dp)
+                )
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(modifier = Modifier.size(34.dp), contentAlignment = Alignment.Center) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        drawCircle(
+                            color = Color.White.copy(alpha = (1f - pulse) * 0.55f),
+                            radius = size.minDimension * (0.28f + 0.26f * pulse),
+                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                        )
+                    }
+                    CircularProgressIndicator(
+                        color = Color.White,
+                        trackColor = Color.White.copy(alpha = 0.18f),
+                        modifier = Modifier.size(22.dp),
+                        strokeWidth = 2.2.dp
+                    )
+                }
+                Column {
+                    Text(
+                        text = if (isBarcode) "NutriLens Barcode" else "NutriLens Vision AI",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.62f)
+                    )
+                    Text(
+                        text = stages[stageIndex],
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
     }
 }
 

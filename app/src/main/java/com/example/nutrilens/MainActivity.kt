@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.nutrilens.ui.NutriLensViewModel
 import com.example.nutrilens.ui.components.AnimatedMeshBackground
 import com.example.nutrilens.ui.components.FloatingGlassBottomBar
+import com.example.nutrilens.ui.components.NutriLensSplashOverlay
 import com.example.nutrilens.ui.navigation.Routes
 import com.example.nutrilens.ui.screens.auth.AuthScreen
 import com.example.nutrilens.ui.screens.home.HomeScreen
@@ -125,6 +127,7 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
     }
 
     var swipeDeltaX by remember { mutableFloatStateOf(0f) }
+    var showSplash by remember { mutableStateOf(true) }
 
     Box(
         modifier = Modifier
@@ -369,5 +372,10 @@ private fun NutriLensRoot(vm: NutriLensViewModel) {
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
+
+        NutriLensSplashOverlay(
+            visible = showSplash,
+            onFinished = { showSplash = false }
+        )
     }
 }
